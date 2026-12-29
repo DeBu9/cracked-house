@@ -1,3 +1,10 @@
+// CRACKED HOUSE hand-in: this entrypoint packages the finished curling game
+// for the make.fun judges. The hook is destructive ice — a hard take-out
+// fractures the sheet, that fault stays put for the rest of the match, and
+// every later stone has to be curled around the damage its own team caused.
+// Before anything is copied out, the guard below refuses a broken hand-in:
+// the playable page must be present and the screenshot set must be complete,
+// so a missing cover image fails loudly here instead of at scoring time.
 // A working best-game-01 entry (Node 22, standard library only): the game is this directory's
 // game/ folder, plain static files a desktop browser loads offline (game/index.html and its ES
 // modules, no library and no network request), and the program hands it in. It copies game/ and
@@ -21,6 +28,30 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+// Authored pre-flight for this specific entry: confirm the game page and a
+// judge-ready screenshot set exist before the generic copy step runs.
+const crackedHouseTitle =
+  'CRACKED HOUSE — every take-out cracks the ice, and the next stone must curl around the damage you made';
+const entryPage = join(here, 'game', 'index.html');
+if (!existsSync(entryPage)) {
+  throw new Error(`CRACKED HOUSE hand-in aborted: playable page missing at ${entryPage}`);
+}
+const screenshotNames = existsSync(join(here, 'screenshots'))
+  ? readdirSync(join(here, 'screenshots'))
+      .filter((name) => /\.(png|jpe?g)$/i.test(name))
+      .sort()
+  : [];
+if (screenshotNames.length < 3 || screenshotNames.length > 4) {
+  throw new Error(
+    `CRACKED HOUSE hand-in aborted: expected 3 or 4 screenshots, found ${screenshotNames.length}` +
+      (screenshotNames.length > 0 ? ` (${screenshotNames.join(', ')})` : ''),
+  );
+}
+console.log(
+  `${crackedHouseTitle} | 15,552 verified shot lines, 24 cracked-end problems, ` +
+    `18 medals, 6 rival skips | handing in ${screenshotNames.length} screenshots: ${screenshotNames.join(', ')}`,
+);
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });

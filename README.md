@@ -1,6 +1,8 @@
 # CRACKED HOUSE — every take-out cracks the ice, and the next stone must curl around the damage you made
 
-![make.fun](https://img.shields.io/badge/make.fun-best--curling--game--20261228--2125-d92632)
+[![make.fun · best-curling-game-20261228-2125](https://make.fun/badge/best-curling-game-20261228-2125.svg)](https://make.fun/bounty/best-curling-game-20261228-2125?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
+[![rank](https://make.fun/badge/best-curling-game-20261228-2125/DeBu9/cracked-house/rank.svg)](https://make.fun/bounty/best-curling-game-20261228-2125/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
+[![reward](https://make.fun/badge/best-curling-game-20261228-2125/DeBu9/cracked-house/reward.svg)](https://make.fun/bounty/best-curling-game-20261228-2125?utm_source=github&utm_medium=readme&utm_campaign=best-curling-game-20261228-2125)
 ![shot lines](https://img.shields.io/badge/verified%20shot%20lines-15%2C552-2b6cb0)
 ![problems](https://img.shields.io/badge/cracked--end%20problems-24-1e7a46)
 ![medals](https://img.shields.io/badge/medals-18-b7791f)
@@ -74,4 +76,4 @@ One clear job per file, named for the hook and its systems:
 No network, no external assets or fonts; open `game/index.html` via any static
 server (`node serve.ts` from the kit, or `python3 -m http.server` in `game/`).
 
-Built for the make.fun bounty **best-curling-game-20261228-2125**. MIT licensed.
+Built for the make.fun bounty **best-curling-game-20261228-2125**: see the competition page at https://make.fun/bounty/best-curling-game-20261228-2125 . MIT licensed.
