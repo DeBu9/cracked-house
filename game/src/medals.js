@@ -1,0 +1,24 @@
+// Medals & feats: 18 tracked honours, most of them about living with
+// the damage you make. Checked after every stone and every end.
+export const MEDALS = [
+  { id: 'first-crack', name: 'First Fault', how: 'Crack the ice with a take-out' },
+  { id: 'shatter', name: 'Shatterpoint', how: 'One hit at 90% fault severity' },
+  { id: 'five-faults', name: 'Fault Cartographer', how: 'Finish a match with 5+ faults on the sheet' },
+  { id: 'curl-around', name: 'Curl Around the Damage', how: 'Score after your stone deflects off a fault' },
+  { id: 'polisher', name: 'Polisher', how: 'Sweep a fault half shut' },
+  { id: 'double', name: 'Double Take-out', how: 'Remove two rival stones with one shot' },
+  { id: 'blank', name: 'Blank Banker', how: 'Blank an end to keep hammer' },
+  { id: 'steal', name: 'The Steal', how: 'Score without hammer' },
+  { id: 'three', name: 'Big End', how: 'Score 3+ in one end' },
+  { id: 'button', name: 'Button Perfect', how: 'Rest within a stone of the button' },
+  { id: 'guard-wall', name: 'Guard Wall', how: 'Two guards up in one end' },
+  { id: 'freeze', name: 'Frozen Solid', how: 'Freeze touching a rival stone in the house' },
+  { id: 'hammer-win', name: 'Last Stone Wins It', how: 'Win the match with the final stone' },
+  { id: 'clean-sheet', name: 'Clean Sheet', how: 'Win a match with zero faults' },
+  { id: 'scenario-1', name: 'Problem Solver', how: 'Clear a cracked-end problem' },
+  { id: 'scenario-8', name: 'Ice Engineer', how: 'Clear 8 cracked-end problems' },
+  { id: 'champion', name: 'Champion of the Cracked House', how: 'Beat Ingrid Halvorsen' },
+  { id: 'comeback', name: 'Comeback', how: 'Win after trailing by 3+' },
+];
+export const MEDAL_COUNT = MEDALS.length; // 18
+export function medalById(id) { return MEDALS.find((m) => m.id === id); }

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CRACKED HOUSE — every take-out cracks the ice, and the next stone must curl around the damage you made</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { background: #0a2239; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #eaf4fb; overflow: hidden; }
+  #stage { position: relative; width: 1280px; height: 720px; margin: 0 auto; transform-origin: top center; }
+  canvas { position: absolute; inset: 0; }
+  #scoreboard { position: absolute; top: 0; left: 0; right: 0; height: 72px; display: flex; align-items: center;
+    gap: 18px; padding: 0 20px; background: linear-gradient(#123a5c, #0e2c47); border-bottom: 4px solid #d92632; }
+  #scoreboard .title { font-size: 30px; font-weight: 900; letter-spacing: 1px; white-space: nowrap; }
+  #scoreboard .title span { color: #ffe08a; }
+  .board-cell { background: rgba(255,255,255,.1); border: 2px solid rgba(255,255,255,.25); border-radius: 10px;
+    padding: 5px 14px; font-size: 20px; font-weight: 800; white-space: nowrap; text-align: center; }
+  .board-cell small { display: block; font-size: 11px; letter-spacing: 2px; color: #9fd0ee; }
+  .you-dot { color: #ff5b66; } .rival-dot { color: #ffd23e; }
+  #panel { position: absolute; top: 84px; right: 12px; width: 252px; bottom: 12px; background: rgba(10,38,63,.94);
+    border: 2px solid #2b6cb0; border-radius: 16px; padding: 11px 13px; overflow-y: auto; }
+  #panel h2 { display: none; }
+  #panel .hook { color: #ffe08a; font-size: 14.5px; font-weight: 700; line-height: 1.3; margin-bottom: 7px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; margin: 5px 0; }
+  button { background: #1c4d78; color: #fff; border: 2px solid #3d84c6; border-radius: 10px; padding: 6px 8px;
+    font-size: 14.5px; font-weight: 800; cursor: pointer; flex: 1; }
+  button:hover { background: #26679e; } button.active { background: #d92632; border-color: #ff8a92; }
+  button:disabled { opacity: .45; cursor: default; }
+  #deliverBtn { background: #d92632; border-color: #ff8a92; font-size: 18px; padding: 10px 4px; }
+  #sweepBtn { background: #b7791f; border-color: #ffd23e; font-size: 15px; padding: 10px 4px; }
+  label { font-size: 13px; font-weight: 800; letter-spacing: 1px; color: #9fd0ee; display: block; margin-top: 7px; }
+  input[type=range] { width: 100%; height: 20px; accent-color: #d92632; }
+  select { width: 100%; padding: 8px; border-radius: 8px; font-size: 15px; font-weight: 700; margin-top: 4px; }
+  #message { background: rgba(255,224,138,.14); border-left: 5px solid #ffe08a; border-radius: 8px;
+    padding: 8px 10px; font-size: 15px; font-weight: 700; line-height: 1.35; margin: 8px 0; min-height: 44px; }
+  .counts { font-size: 13px; line-height: 1.45; color: #cfe8f7; }
+  .counts b { color: #ffe08a; }
+  .controls { font-size: 12.5px; line-height: 1.5; color: #a9cde4; margin-top: 7px; }
+  kbd { background: #123a5c; border: 1px solid #3d84c6; border-bottom-width: 3px; border-radius: 5px; padding: 0 5px; font-family: inherit; }
+  #stonesLeft { font-size: 22px; letter-spacing: 3px; }
+  #modeRow button, #shotRow button { font-size: 13px; padding: 6px 2px; }
+  #endsRow button { font-size: 13px; padding: 5px 2px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="1280" height="720"></canvas>
+  <div id="scoreboard">
+    <div class="title">CRACKED <span>HOUSE</span> 🥌</div>
+    <div class="board-cell"><small>END</small><span id="boardEnd">–</span></div>
+    <div class="board-cell"><small>HAMMER 🔨</small><span id="boardHammer">YOU</span></div>
+    <div class="board-cell"><small>SCORE</small><span class="you-dot">●</span> YOU <span id="boardYou">0</span> — <span id="boardRival">0</span> <span id="boardRivalName">RIVAL</span> <span class="rival-dot">●</span></div>
+    <div class="board-cell"><small>ICE FAULTS ⚠</small><span id="boardFaults">0</span></div>
+    <div class="board-cell"><small>STONES</small><span id="stonesLeft">●●●●●●●●</span></div>
+  </div>
+  <div id="panel">
+    <h2 id="panelTitle">Every take-out cracks the ice.</h2>
+    <p class="hook">Every take-out cracks the ice. Curl around your damage — sweep faults partly shut.</p>
+    <div class="row" id="modeRow">
+      <button data-mode="match">🏆 Match</button>
+      <button data-mode="scenario">🧩 Problems</button>
+      <button data-mode="practice">🎯 Practice</button>
+    </div>
+    <label>RIVAL SKIP (6 STYLES)</label>
+    <select id="skipSelect"></select>
+    <div class="row" id="endsRow">
+      <button data-ends="2" title="2 ends">2 ends</button><button data-ends="4" class="active" title="4 ends">4 ends</button><button data-ends="8" title="8 ends">8 ends</button>
+    </div>
+    <div id="scenarioBox" style="display:none">
+      <label>CRACKED-END PROBLEM (24)</label>
+      <select id="scenarioSelect"></select>
+    </div>
+    <button id="startBtn" style="width:100%;font-size:18px;padding:9px;background:#1e7a46;border-color:#4ade80">▶ START</button>
+    <label>SHOT CALL</label>
+    <div class="row" id="shotRow">
+      <button data-shot="guard">Guard</button><button data-shot="draw" class="active">Draw</button>
+      <button data-shot="freeze">Freeze</button><button data-shot="takeout">Take-out</button>
+    </div>
+    <label>WEIGHT <span id="weightLabel"></span> (W/S)</label>
+    <input type="range" id="weightRange" min="240" max="560" value="326">
+    <label>CURL <span id="curlLabel"></span></label>
+    <input type="range" id="curlRange" min="-100" max="100" value="55">
+    <div class="row">
+      <button id="plannerBtn" class="active">Planner line: ON</button>
+      <button id="soundBtn">Sound: ON</button>
+    </div>
+    <div class="row">
+      <button id="deliverBtn" style="flex:1.35">DELIVER ⏎</button>
+      <button id="sweepBtn" style="flex:1">🧹 SWEEP hold</button>
+    </div>
+    <div id="message">Aim with the mouse, set weight + curl, deliver. Hard hits crack the ice — plan around your own damage.</div>
+    <div class="counts" id="counts"></div>
+    <div class="controls">
+      <b>How to play (30s):</b> mouse aims · <kbd>W</kbd>/<kbd>S</kbd> weight · <kbd>A</kbd>/<kbd>D</kbd> curl ·
+      <kbd>Enter</kbd> deliver · hold <kbd>Space</kbd> to sweep (bends line longer, polishes faults) ·
+      <kbd>P</kbd> planner · <kbd>M</kbd> mute · <kbd>R</kbd> restart.<br>
+      8 stones each per end. Closest to the button scores. Hammer = last stone.
+      Free-guard: first 4 stones, guards in the zone are protected.
+    </div>
+  </div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
