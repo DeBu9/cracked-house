@@ -1,6 +1,10 @@
 // Crack faults: the hook. Hard take-outs crack the ice at the impact
 // point; the fault stays for the whole match, deflects later stones that
 // cross it, and can be polished partly shut by sweeping hard over it.
+// Faults that overlap link into a web (cracks-link-into-a-web.js) and
+// kick far harder than a lone fault.
+import { webKickMultiplier } from './cracks-link-into-a-web.js';
+
 export const CRACK_IMPACT_SPEED = 150; // closing speed that starts a fault
 
 function seededRandom(seed) {
@@ -36,25 +40,33 @@ export function makeCrackFault(x, y, impactSpeed, impactAngle, seed) {
   return {
     x, y, severity, angle: impactAngle, branches,
     radius: 30 + severity * 36, born: 0, polished: 0, id: seed,
+    chainId: -1, chainSize: 1, stress: severity,
   };
 }
 
 // When a moving stone crosses a fault, the fault kicks it sideways along
-// the fault angle and steals speed. Returns true if it deflected.
+// the fault angle and steals speed. A fault linked into a web reaches
+// further, kicks up to ~2.35x harder and steals more weight: the web
+// kicks back. Returns true if it deflected.
 export function deflectStoneAtFault(stone, crack) {
+  const web = webKickMultiplier(crack);
+  const reach = crack.radius + (Math.min(4, crack.chainSize || 1) - 1) * 10;
   const dx = stone.x - crack.x, dy = stone.y - crack.y;
-  if (dx * dx + dy * dy > crack.radius * crack.radius) return false;
-  if (stone.lastFaultId === crack.id && stone.faultCooldown > 0) return false;
+  if (dx * dx + dy * dy > reach * reach) return false;
+  // One kick per fault per stone: crossing a triple web can mean three
+  // kicks, but no fault ever machine-guns a slow stone stuck on it.
+  if (stone.kickedByFaultIds && stone.kickedByFaultIds.includes(crack.id)) return false;
   const speed = Math.hypot(stone.vx, stone.vy);
   if (speed < 24) return false;
   const side = Math.sign(Math.sin(crack.angle) * stone.vx - Math.cos(crack.angle) * stone.vy) || 1;
-  const kick = (0.10 + crack.severity * 0.30) * side; // radians of deflection
+  const kick = (0.05 + crack.severity * 0.16) * web * side; // radians of deflection
   const cos = Math.cos(kick), sin = Math.sin(kick);
   const vx = stone.vx * cos - stone.vy * sin;
   const vy = stone.vx * sin + stone.vy * cos;
-  const keep = 1 - crack.severity * 0.16; // fault steals weight
+  const keep = 1 - crack.severity * 0.10 - (web - 1) * 0.04; // fault steals weight
   stone.vx = vx * keep; stone.vy = vy * keep;
   stone.lastFaultId = crack.id; stone.faultCooldown = 1.2;
+  if (stone.kickedByFaultIds) stone.kickedByFaultIds.push(crack.id);
   stone.deflectedByFault = (stone.deflectedByFault || 0) + 1;
   return true;
 }

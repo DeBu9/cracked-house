@@ -2,6 +2,7 @@
 // Pure and deterministic so the shot planner, the rival AI and the
 // catalogue verifier all run the exact physics the player feels.
 import { makeCrackFault, deflectStoneAtFault, CRACK_IMPACT_SPEED } from './crack-faults.js';
+import { linkFaultChains } from './cracks-link-into-a-web.js';
 
 export const SHEET = {
   left: 26, right: 992, top: 92, bottom: 700, centerY: 396,
@@ -16,9 +17,10 @@ export const WEIGHTS = { guard: 284, draw: 326, freeze: 334, takeout: 512 };
 let nextStoneId = 1;
 export function createStone(team, x, y) {
   return { id: nextStoneId++, team, x, y, vx: 0, vy: 0, turn: 0, moving: false,
-    delivered: false, lastFaultId: -1, faultCooldown: 0, deflectedByFault: 0, spin: 0 };
+    delivered: false, lastFaultId: -1, faultCooldown: 0, deflectedByFault: 0, spin: 0,
+    kickedByFaultIds: [] };
 }
-export function cloneStone(s) { return { ...s }; }
+export function cloneStone(s) { return { ...s, kickedByFaultIds: [...(s.kickedByFaultIds || [])] }; }
 export function stoneSpeed(s) { return Math.hypot(s.vx, s.vy); }
 export function stonesAtRest(stones) { return stones.every((s) => !s.moving); }
 
@@ -28,7 +30,7 @@ export function releaseStone(stone, aimAngle, weight, turn) {
   stone.vx = Math.cos(aimAngle) * weight;
   stone.vy = Math.sin(aimAngle) * weight;
   stone.turn = turn; stone.moving = true; stone.delivered = true;
-  stone.deflectedByFault = 0;
+  stone.deflectedByFault = 0; stone.kickedByFaultIds = [];
 }
 
 // One fixed step. opts: { sweeping, onCrack(crack), onHit(speed), seedBase }
@@ -77,12 +79,18 @@ export function stepPhysics(stones, cracks, dt, opts = {}) {
       if (!a.moving) { a.vx = 0; a.vy = 0; }
       if (!b.moving) { b.vx = 0; b.vy = 0; }
       events.push({ type: 'hit', a, b, closing });
-      // THE HOOK: a hard take-out cracks the ice where it lands.
+      // THE HOOK: a hard take-out cracks the ice where it lands. If the
+      // new fault overlaps older damage they LINK into a web that kicks
+      // the next stone far harder (cracks-link-into-a-web.js).
       if (closing > CRACK_IMPACT_SPEED) {
         const crack = makeCrackFault((a.x + b.x) / 2, (a.y + b.y) / 2,
           closing, Math.atan2(ny, nx), (opts.seedBase || 7) + cracks.length * 131 + Math.round(a.x + b.y));
         cracks.push(crack);
+        const web = linkFaultChains(cracks);
         events.push({ type: 'crack', crack, closing });
+        if (crack.chainSize >= 2) {
+          events.push({ type: 'chain', crack, chainSize: crack.chainSize, maxChain: web.maxChain });
+        }
       }
     }
   }
@@ -102,24 +110,32 @@ export function removeOutOfPlay(stones) {
 export function simulateShot(stones, cracks, aimAngle, weight, turn, sweepPlan, team = 'you') {
   const simStones = stones.map(cloneStone);
   const simCracks = cracks.map((c) => ({ ...c, branches: c.branches }));
+  linkFaultChains(simCracks); // planner/AI must feel the web, not lone faults
   const delivered = createStone(team, SHEET.hackX, SHEET.centerY);
   simStones.push(delivered);
   releaseStone(delivered, aimAngle, weight, turn);
   const path = [{ x: delivered.x, y: delivered.y }];
   const dt = 1 / 120;
-  let t = 0, hits = 0, newCracks = 0, deflections = 0;
+  let t = 0, hits = 0, newCracks = 0, deflections = 0, chainEvents = 0;
+  const deflectPoints = [];
   while (!stonesAtRest(simStones) && t < 14) {
     const sweeping = sweepPlan ? !!sweepPlan(t, delivered) : false;
     const events = stepPhysics(simStones, simCracks, dt, { sweeping, seedBase: 991 });
     for (const e of events) {
       if (e.type === 'hit') hits++;
       if (e.type === 'crack') newCracks++;
-      if (e.type === 'deflect' && e.stone === delivered) deflections++;
+      if (e.type === 'chain') chainEvents++;
+      if (e.type === 'deflect' && e.stone === delivered) {
+        deflections++;
+        deflectPoints.push({ x: delivered.x, y: delivered.y, chainSize: e.crack.chainSize || 1 });
+      }
     }
     t += dt;
     if (Math.round(t / dt) % 6 === 0) path.push({ x: delivered.x, y: delivered.y });
   }
   path.push({ x: delivered.x, y: delivered.y });
+  const web = linkFaultChains(simCracks);
   return { stones: removeOutOfPlay(simStones), cracks: simCracks, delivered,
-    path, hits, newCracks, deflections, seconds: t };
+    path, hits, newCracks, deflections, deflectPoints, chainEvents,
+    maxChain: web.maxChain, linkCount: web.linkCount, seconds: t };
 }

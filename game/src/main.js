@@ -1,9 +1,10 @@
-// CRACKED HOUSE — every take-out cracks the ice, and the next stone
-// must curl around the damage you made.
+// CRACKED HOUSE — every take-out cracks the ice, and linked cracks
+// form a web that kicks the next stone sideways.
 // Match flow, input, AI turns, medals, screenshot scenes.
 import { SHEET, WEIGHTS, createStone, releaseStone, stepPhysics, stonesAtRest,
   removeOutOfPlay, stoneSpeed } from './stone-physics.js';
 import { makeCrackFault } from './crack-faults.js';
+import { linkFaultChains, chainSummary } from './cracks-link-into-a-web.js';
 import { BrushTrail, sweepOverFaults } from './sweep-brush.js';
 import { predictLine, solveAimAngle, CATALOGUE_TOTAL } from './shot-planner.js';
 import { RIVAL_SKIPS, chooseAiShot } from './rival-skip-ai.js';
@@ -26,8 +27,9 @@ const state = {
   turnTeam: 'rival', thrown: { you: 0, rival: 0 }, stonesPerEnd: 8,
   delivering: null, sweeping: false, sweepHeld: false, aimAngle: 0,
   weight: WEIGHTS.draw, curl: 0.55, plannerOn: true, planner: null,
-  banner: null, time: 0, skip: RIVAL_SKIPS[save.skipIndex || 0], scenario: null,
-  labelAllFaults: false, aimGuide: true, view: { scale: 1, cx: 509, cy: 396 },
+  banner: null, resultCard: null, shards: [], time: 0,
+  skip: RIVAL_SKIPS[save.skipIndex || 0], scenario: null,
+  labelAllFaults: true, aimGuide: true, view: { scale: 1.064, cx: 503, cy: 396 },
   shotSnapshot: null, shotStats: null, aiSweepPlan: null, slideTime: 0,
   matchStats: { faultsMade: 0, polished: 0, maxDeficit: 0, deflectedScored: false },
   lastEndResult: null,
@@ -48,16 +50,20 @@ function refreshBoard() {
   $('boardRival').textContent = state.score.rival;
   $('boardRivalName').textContent = state.skip.name.split(' ')[0].toUpperCase();
   $('boardFaults').textContent = state.cracks.length;
+  const webNow = chainSummary(state.cracks);
+  $('boardWeb').textContent = webNow.maxChain >= 2 ? `×${webNow.maxChain}` : '—';
   const left = state.stonesPerEnd - state.thrown.you;
   $('stonesLeft').textContent = '●'.repeat(Math.max(0, left)) + '○'.repeat(Math.max(0, state.stonesPerEnd - left));
   $('stonesLeft').style.color = state.turnTeam === 'you' ? '#ff5b66' : '#ffd23e';
   $('counts').innerHTML =
-    `<b>${CATALOGUE_TOTAL.toLocaleString()}</b> verified shot lines (24 aims × 12 weights × 9 curls × 6 sweep plans, all simulated)<br>` +
-    `<b>${SCENARIO_COUNT}</b> cracked-end problems · <b>${MEDAL_COUNT}</b> medals (${save.medals.length} earned) · <b>${RIVAL_SKIPS.length}</b> rival skips<br>` +
-    `Faults on this sheet: <b>${state.cracks.length}</b> — they stay all match.`;
-  $('weightLabel').textContent = `— ${shotName(state.weight)} ${state.weight}`;
-  $('curlLabel').textContent = state.curl === 0 ? '— straight'
-    : `— ${state.curl > 0 ? 'in-turn ↷' : 'out-turn ↶'} ${Math.abs(Math.round(state.curl * 100))}%`;
+    `<b>${CATALOGUE_TOTAL.toLocaleString()}</b> verified shot lines (24×12×9×6×4 web states, all simulated)<br>` +
+    `<b>${SCENARIO_COUNT}</b> problems · <b>${MEDAL_COUNT}</b> medals (${save.medals.length} earned) · <b>${RIVAL_SKIPS.length}</b> rival skips<br>` +
+    (webNow.maxChain >= 2
+      ? `⛓ <b>Fault web ×${webNow.maxChain}</b> on this sheet — crossing it kicks harder. Sweep a link shut to break it.`
+      : `Faults on this sheet: <b>${state.cracks.length}</b> — overlapping faults link into a web.`);
+  $('weightLabel').textContent = `· ${shotName(state.weight)} ${state.weight}`;
+  $('curlLabel').textContent = state.curl === 0 ? '· straight'
+    : `· ${state.curl > 0 ? 'in-turn ↷' : 'out-turn ↶'} ${Math.abs(Math.round(state.curl * 100))}%`;
 }
 
 function updatePlanner() {
@@ -83,6 +89,7 @@ function startScenario(scenario) {
     const c = makeCrackFault(x, y, 150 + sev * 380, ang, 500 + scenario.id * 17 + i);
     c.severity = sev; c.born = -10; return c;
   });
+  linkFaultChains(state.cracks);
   state.matchStats = { faultsMade: 0, polished: 0, maxDeficit: 0, deflectedScored: false };
   startEnd(true);
   message(`Problem ${scenario.id}: ${scenario.name}. ${scenario.brief} Goal: score ${scenario.goal}.`);
@@ -91,7 +98,7 @@ function startPractice() {
   state.mode = 'practice'; state.score = { you: 0, rival: 0 }; state.cracks = [];
   state.stonesPerEnd = 8; state.hammer = 'you'; state.scenario = null;
   startEnd();
-  message('Practice ice: throw freely, crack it with take-outs, sweep faults shut. R clears stones, faults stay until restart.');
+  message('Practice ice: throw freely, crack it with take-outs, link a web, sweep it broken. R clears stones.');
 }
 function startEnd(keepPreset = false) {
   state.stones = keepPreset && state.scenario
@@ -99,7 +106,8 @@ function startEnd(keepPreset = false) {
   state.thrown = { you: 0, rival: 0 };
   state.turnTeam = state.hammer === 'you' ? 'rival' : 'you'; // non-hammer throws first
   if (state.mode === 'practice') state.turnTeam = 'you';
-  state.banner = null; state.delivering = null; state.trail.clear();
+  state.banner = null; state.resultCard = null; state.shards = [];
+  state.delivering = null; state.trail.clear();
   state.phase = 'aim';
   $('startBtn').textContent = '↻ RESTART';
   refreshBoard(); updatePlanner();
@@ -172,9 +180,12 @@ function finishShot() {
 
 function yourTurnHint() {
   const faults = state.cracks.length;
+  const web = chainSummary(state.cracks).maxChain;
   const left = state.stonesPerEnd - state.thrown.you;
   return `Your stone (${left} left${state.hammer === 'you' ? ', hammer yours' : ''}). ` +
-    (faults ? `${faults} fault${faults > 1 ? 's' : ''} on the sheet — planner line bends where they kick.` : 'Clean ice — for now. A hard take-out will crack it.');
+    (web >= 2 ? `⛓ Fault web ×${web} guards the house — the planner shows where it kicks. Sweep links shut to break it.`
+      : faults ? `${faults} fault${faults > 1 ? 's' : ''} on the sheet — planner line bends where they kick.`
+      : 'Clean ice — for now. A hard take-out will crack it.');
 }
 
 function finishEnd() {
@@ -230,9 +241,22 @@ function finishMatch(summary) {
   if (state.cracks.length >= 5) medal('five-faults');
   storeSave(save);
   sound.playChime(won);
-  state.banner = { title: tied ? `🤝 TIED ${state.score.you} — ${state.score.rival}` :
-      won ? `🏆 YOU WIN ${state.score.you} — ${state.score.rival}` : `💔 ${state.skip.name.split(' ')[0].toUpperCase()} WINS ${state.score.rival} — ${state.score.you}`,
-    sub: `${summary} · ${state.cracks.length} ice faults made · medals ${save.medals.length}/${MEDAL_COUNT} · hammer was ${state.hammer === 'you' ? 'yours' : 'theirs'}` };
+  const web = chainSummary(state.cracks).maxChain;
+  state.banner = null;
+  state.resultCard = {
+    kicker: won ? '🏆 CHAMPION OF THE CRACKED HOUSE' : tied ? '🤝 HONOURS EVEN ON BROKEN ICE' : '💔 THE WEB WINS THIS TIME',
+    title: tied ? `TIED ${state.score.you} — ${state.score.rival}`
+      : won ? `YOU WIN ${state.score.you} — ${state.score.rival}`
+      : `${state.skip.name.split(' ')[0].toUpperCase()} WINS ${state.score.rival} — ${state.score.you}`,
+    sub: `${state.totalEnds} ends vs ${state.skip.name} · hammer ${state.hammer === 'you' ? 'yours' : 'theirs'} at the last stone`,
+    rows: [
+      ['Ice faults made', `${state.cracks.length}`],
+      ['Biggest fault web', web >= 2 ? `⛓ ×${web}` : 'none linked'],
+      ['Problems cleared', `${save.scenariosCleared.length}/${SCENARIO_COUNT}`],
+      ['Medals earned', `${save.medals.length}/${MEDAL_COUNT}`],
+    ],
+    medalFrac: save.medals.length / MEDAL_COUNT,
+  };
   message(won ? 'Champion of the cracked house — you played the damage better.' : 'The sheet remembers every take-out. Rematch?');
   $('startBtn').textContent = '▶ REMATCH';
 }
@@ -251,14 +275,32 @@ function scheduleAi() {
   }, shotMode ? 10 : 650);
 }
 
+// Ice shards burst from a fresh crack (amber when a web links).
+function spawnShards(x, y, count, amber) {
+  for (let i = 0; i < count; i++) {
+    const ang = (i / count) * Math.PI * 2 + Math.random() * 0.7;
+    const speed = 60 + Math.random() * 170;
+    state.shards.push({ x, y, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed - 40,
+      rot: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 14,
+      size: 4 + Math.random() * 7, age: 0, amber: !!amber });
+  }
+  if (state.shards.length > 160) state.shards.splice(0, state.shards.length - 160);
+}
+
 // ---------- physics loop ----------
 let lastTs = 0;
 function frame(ts) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (ts - lastTs) / 1000 || 0.016);
   lastTs = ts;
+  if (shotMode) { drawSheet(ctx, state, state.view); return; } // frozen scene
   state.time += dt;
   state.trail.age(dt);
+  for (const sh of state.shards) {
+    sh.age += dt; sh.x += sh.vx * dt; sh.y += sh.vy * dt;
+    sh.vy += 260 * dt; sh.vx *= 0.92; sh.rot += sh.vr * dt;
+  }
+  state.shards = state.shards.filter((sh) => sh.age < 0.95);
   if (!shotMode && state.phase === 'sliding' && state.delivering && state.shotStats) {
     const steps = Math.max(1, Math.round(dt / (1 / 240)));
     for (let i = 0; i < steps; i++) {
@@ -276,23 +318,37 @@ function frame(ts) {
           e.crack.born = state.time;
           state.matchStats.faultsMade++;
           sound.playCrack(e.crack.severity);
+          spawnShards(e.crack.x, e.crack.y, 24, false);
           message(`💥 TAKE-OUT CRACKS THE ICE! Fault ${Math.round(e.crack.severity * 100)}% — every later stone must curl around it.`);
           if (state.shotStats.team === 'you') {
             medal('first-crack');
             if (e.crack.severity >= 0.9) medal('shatter');
           }
           refreshBoard();
+        } else if (e.type === 'chain') {
+          sound.playCrack(1);
+          spawnShards(e.crack.x, e.crack.y, 18, true);
+          message(`⛓ THE CRACKS LINKED INTO A WEB ×${e.chainSize}! Crossing it kicks far harder — sweep a link shut to break it.`);
+          if (state.shotStats.team === 'you') medal('chain-link');
+          refreshBoard();
         } else if (e.type === 'deflect' && e.stone === stone) {
           state.shotStats.deflected++;
-          message('↯ The fault kicked the stone sideways! That is the damage talking.');
+          message((e.crack.chainSize || 1) >= 2
+            ? `⛓ The fault WEB ×${e.crack.chainSize} kicked the stone sideways! Linked cracks hit harder.`
+            : '↯ The fault kicked the stone sideways! That is the damage talking.');
         }
       }
       if (state.sweeping && stoneSpeed(stone) > 20) {
         state.trail.add(stone.x, stone.y, true);
-        const polished = sweepOverFaults(stone, state.cracks, 1 / 240);
-        if (polished > 0) {
-          state.matchStats.polished += polished;
+        const sweep = sweepOverFaults(stone, state.cracks, 1 / 240);
+        if (sweep.polished > 0) {
+          state.matchStats.polished += sweep.polished;
           if (state.cracks.some((c) => c.polished >= 0.25)) medal('polisher');
+          if (sweep.brokeWeb) {
+            message('🧹 A link polished shut — THE WEB SNAPPED! The faults are lone cracks again.');
+            if (stone.team === 'you') medal('break-web');
+            refreshBoard();
+          }
         }
         if (Math.random() < 0.3) sound.playBrush();
       } else if (stoneSpeed(stone) > 20) {
@@ -316,7 +372,7 @@ canvas.addEventListener('mousemove', (ev) => {
   const rect = canvas.getBoundingClientRect();
   const x = (ev.clientX - rect.left) * (1280 / rect.width);
   const y = (ev.clientY - rect.top) * (720 / rect.height);
-  if (x > 990) return;
+  if (x > 1040) return;
   state.aimAngle = Math.max(-0.15, Math.min(0.15, Math.atan2(y - SHEET.centerY, x - SHEET.hackX)));
   updatePlanner();
 });
@@ -350,7 +406,7 @@ document.querySelectorAll('#shotRow button').forEach((btn) => {
     message({ guard: 'Guard called: park it in front of the house (protected early).',
       draw: 'Draw called: curl it onto the button — planner bends at faults.',
       freeze: 'Freeze called: stop touching their shot rock.',
-      takeout: 'Take-out called: remove theirs… and crack the ice doing it.' }[kind]);
+      takeout: 'Take-out called: remove theirs… crack the ice, maybe link a web.' }[kind]);
     updatePlanner();
   });
 });
@@ -435,14 +491,49 @@ addEventListener('keydown', (ev) => {
 addEventListener('keyup', (ev) => { if (ev.key === ' ') state.sweepHeld = false; });
 
 // ---------- screenshot scenes (?shot=1..4, real game state) ----------
+// Four-act sequence: wide sheet with a linked web -> impact close-up
+// cracking + linking -> planner ghost line splitting at the web ->
+// victory card. Each scene is a genuine game state (same physics,
+// same UI); only the preset position differs.
 function presetStone(team, x, y, spin = 0) { const s = createStone(team, x, y); s.spin = spin; return s; }
-function presetFault(x, y, severity, angle, seed) {
+function presetFault(x, y, severity, angle, seed, born = -10) {
   const c = makeCrackFault(x, y, 150 + severity * 380, angle, seed);
-  c.severity = severity; c.born = -10; return c;
+  c.severity = severity; c.born = born; return c;
 }
-function presetTrail(points) {
+// The triple web guarding the house: three faults, two glowing links.
+function presetWeb(seedBase) {
+  const web = [presetFault(692, 322, 0.78, -0.4, seedBase),
+    presetFault(728, 402, 0.88, 0.5, seedBase + 7),
+    presetFault(692, 482, 0.74, 0.9, seedBase + 14)];
+  linkFaultChains(web);
+  return web;
+}
+function presetTrail(x1, y1, x2, y2, n = 14) {
   state.trail.clear();
-  for (const [x, y] of points) state.trail.points.push({ x, y, hard: true, age: 2 });
+  for (let i = 0; i < n; i++) {
+    const t = i / (n - 1);
+    state.trail.points.push({ x: x1 + (x2 - x1) * t,
+      y: y1 + (y2 - y1) * t + Math.sin(t * 9) * 3, hard: true, age: 7 });
+  }
+}
+function presetShards(x, y, count, amber) {
+  state.shards = [];
+  for (let i = 0; i < count; i++) {
+    const ang = (i / count) * Math.PI * 2 + (i % 5) * 0.23;
+    const dist = 30 + (i % 7) * 10;
+    state.shards.push({ x: x + Math.cos(ang) * dist, y: y + Math.sin(ang) * dist * 0.8,
+      vx: Math.cos(ang) * 120, vy: Math.sin(ang) * 90, rot: i * 0.9, vr: 4,
+      size: 5 + (i % 4) * 1.7, age: 0.3, amber: amber && i % 2 === 0 });
+  }
+}
+// Panel state differs per scene, exactly as it would mid-match.
+function presetPanel({ shotCall, weight, curl, startText, msg }) {
+  document.querySelectorAll('#shotRow button').forEach((b) =>
+    b.classList.toggle('active', b.dataset.shot === shotCall));
+  state.weight = weight; $('weightRange').value = weight;
+  state.curl = curl; $('curlRange').value = Math.round(curl * 100);
+  $('startBtn').textContent = startText;
+  message(msg);
 }
 function setupShot(n) {
   state.mode = 'match'; state.phase = 'aim'; state.turnTeam = 'you';
@@ -450,53 +541,78 @@ function setupShot(n) {
   state.score = { you: 4, rival: 3 }; state.hammer = 'you';
   state.thrown = { you: 5, rival: 6 }; state.stonesPerEnd = 8;
   state.labelAllFaults = true; state.aimGuide = false;
-  if (n === 1) { // wide sheet, mid-end, fault visible
-    state.stones = [presetStone('rival', 814, 384, 0.6), presetStone('you', 768, 440, -0.4),
-      presetStone('rival', 862, 448, 1.2), presetStone('you', 646, 368), presetStone('rival', 700, 478),
-      presetStone('you', 884, 336, 0.2)];
-    state.cracks = [presetFault(726, 402, 0.82, 0.5, 11), presetFault(612, 300, 0.55, -0.7, 23)];
-    const slider1 = presetStone('you', 452, 418, 0.3);
-    slider1.vx = 240; slider1.vy = -14; slider1.moving = true; slider1.delivered = true;
-    state.stones.push(slider1); state.delivering = slider1; state.sweeping = true;
-    presetTrail([[150, 442], [200, 439], [250, 436], [300, 432], [350, 429], [400, 425], [435, 422]]);
-    state.banner = { title: 'END 3 · HAMMER YOURS · THE ICE REMEMBERS',
-      sub: 'Two faults from earlier take-outs — your draw must curl around them' };
-    message('Mid-end: rival sits shot, your guard is up, and two faults guard the draw line.');
-  } else if (n === 2) { // mechanism close-up: impact cracking + sweepers
-    state.view = { scale: 1.5, cx: 786, cy: 396 };
-    state.stones = [presetStone('you', 782, 392, 0.9), presetStone('rival', 826, 404, 0.3),
-      presetStone('rival', 884, 330), presetStone('you', 742, 478, -0.5)];
-    state.cracks = [presetFault(804, 398, 0.94, 0.35, 37), presetFault(690, 320, 0.6, -0.9, 41)];
-    const slider = presetStone('you', 700, 430, 0.4);
-    slider.vx = 210; slider.vy = -26; slider.moving = true; slider.delivered = true;
+  state.banner = null; state.resultCard = null; state.shards = []; state.planner = null;
+  state.time = 0.3; // frozen scene clock: fresh-crack flash mid-burst
+  state.view = { scale: 1.064, cx: 503, cy: 396 };
+  state.delivering = null; state.sweeping = false;
+  if (n === 1) { // ACT 1 wide: mid-end, triple web already linked
+    state.stones = [presetStone('rival', 814, 384, 0.6), presetStone('you', 764, 456, -0.4),
+      presetStone('rival', 868, 452, 1.2), presetStone('you', 632, 330, 0.1),
+      presetStone('rival', 606, 520, -0.8), presetStone('you', 888, 332, 0.2)];
+    state.cracks = presetWeb(11);
+    const slider = presetStone('you', 438, 424, 0.3);
+    slider.vx = 235; slider.vy = -12; slider.moving = true; slider.delivered = true;
+    state.stones.push(slider); state.delivering = slider; state.sweeping = true;
+    state.phase = 'sliding';
+    presetTrail(150, 448, 412, 429, 16);
+    state.banner = { title: 'END 3 · HAMMER YOURS · THE CRACKS HAVE LINKED',
+      sub: 'Three faults formed a web — crossing it kicks your draw sideways' };
+    presetPanel({ shotCall: 'draw', weight: 326, curl: 0.55, startText: '↻ RESTART',
+      msg: 'Mid-end: rival sits shot, your guard is up, and a fault web ×3 guards the draw line.' });
+  } else if (n === 2) { // ACT 2 close-up: impact cracks + links the web
+    state.view = { scale: 1.72, cx: 792, cy: 400 };
+    state.stones = [presetStone('you', 782, 388, 0.9), presetStone('rival', 818, 402, 0.3),
+      presetStone('rival', 892, 326, 1.1), presetStone('you', 756, 486, -0.5),
+      presetStone('rival', 700, 300, 0.4)];
+    const fresh = presetFault(800, 396, 0.96, 0.35, 37, -0.12);
+    state.cracks = [presetFault(736, 322, 0.72, -0.7, 41), fresh,
+      presetFault(748, 478, 0.68, 0.8, 43)];
+    linkFaultChains(state.cracks);
+    const slider = presetStone('you', 664, 446, 0.4);
+    slider.vx = 215; slider.vy = -24; slider.moving = true; slider.delivered = true;
     state.stones.push(slider);
     state.delivering = slider; state.sweeping = true; state.phase = 'sliding';
-    presetTrail([[520, 462], [580, 454], [640, 444], [682, 436]]);
-    state.banner = { title: '💥 TAKE-OUT CRACKS THE ICE!',
-      sub: 'Fault 94% — the next stone must curl around the damage you made' };
-    message('Impact! The fault branches where the stones met. Sweep over it to polish it partly shut.');
-  } else if (n === 3) { // systems wide: planner bending at faults
-    state.stones = [presetStone('rival', 818, 390, 0.5), presetStone('you', 760, 462),
-      presetStone('rival', 872, 452), presetStone('you', 638, 248)];
-    state.cracks = [presetFault(724, 398, 0.85, 0.55, 53), presetFault(640, 486, 0.62, -0.4, 59)];
-    presetTrail([[400, 420], [480, 414], [560, 408], [630, 402]]);
-    state.weight = WEIGHTS.draw; state.curl = 0.55;
-    state.aimAngle = solveAimAngle(state.stones, state.cracks, SHEET.house.x, SHEET.house.y, state.weight, state.curl);
+    presetTrail(470, 478, 644, 451, 12);
+    presetShards(800, 396, 22, true);
+    state.banner = { title: '💥 TAKE-OUT CRACKS THE ICE — AND LINKS THE WEB!',
+      sub: 'Fault web ×3: cross it and the kick doubles. Sweep a link shut to break it' };
+    presetPanel({ shotCall: 'takeout', weight: 512, curl: 0.15, startText: '↻ RESTART',
+      msg: 'Impact! The new fault linked the old damage into a web ×3. The next stone must cross it.' });
+  } else if (n === 3) { // ACT 3 systems: planner ghost splits at the web
+    state.stones = [presetStone('rival', 818, 390, 0.5), presetStone('you', 884, 318, -0.3),
+      presetStone('rival', 874, 454, 0.9), presetStone('you', 634, 246, 0.2),
+      presetStone('rival', 620, 548, -0.6)];
+    state.cracks = presetWeb(53);
+    presetTrail(330, 486, 664, 464, 16);
+    state.weight = WEIGHTS.draw; state.curl = 0.3; state.aimAngle = 0;
     state.planner = predictLine(state.stones, state.cracks, state.aimAngle, state.weight, state.curl, false);
-    state.banner = { title: 'PLANNER LINE BENDS AT THE FAULT ↯',
+    state.banner = { title: 'GREY = CLEAN ICE · PURPLE = THE WEB KICKS ↯',
       sub: `${CATALOGUE_TOTAL.toLocaleString()} verified shot lines · ${SCENARIO_COUNT} cracked-end problems · ${MEDAL_COUNT} medals · ${RIVAL_SKIPS.length} rival skips` };
-    message('The planner runs real physics: watch the predicted line kick sideways at the fault.');
-  } else if (n === 4) { // victory card over the sheet
+    presetPanel({ shotCall: 'draw', weight: 326, curl: 0.3, startText: '↻ RESTART',
+      msg: 'Planner runs real physics: grey is this draw on clean ice, purple is where the web shoves it.' });
+  } else if (n === 4) { // ACT 4 victory card over the cracked sheet
     state.end = 4; state.score = { you: 7, rival: 5 }; state.thrown = { you: 8, rival: 8 };
-    state.stones = [presetStone('you', 816, 392, 0.7), presetStone('you', 786, 436),
-      presetStone('rival', 858, 420), presetStone('you', 646, 372), presetStone('rival', 724, 330)];
-    state.cracks = [presetFault(730, 404, 0.88, 0.45, 67), presetFault(618, 452, 0.64, -0.8, 71),
-      presetFault(852, 330, 0.72, 1.1, 73)];
-    presetTrail([[460, 428], [540, 420], [620, 412], [700, 406], [770, 402]]);
+    state.stones = [presetStone('you', 816, 392, 0.7), presetStone('you', 782, 440, -0.2),
+      presetStone('rival', 862, 424, 0.8), presetStone('you', 888, 338, 0.1),
+      presetStone('rival', 724, 300, -0.9)];
+    state.cracks = presetWeb(67);
+    presetTrail(648, 452, 796, 420, 12);
     state.phase = 'done';
-    state.banner = { title: '🏆 YOU WIN 7 — 5 · LAST STONE, HAMMER YOURS',
-      sub: `3 ice faults made and survived · medals ${Math.max(save.medals.length, 6)}/${MEDAL_COUNT} · champion of the cracked house` };
-    message('Final: you win 7–5. Three faults on the sheet — and you curled around every one.');
+    const medalsShown = Math.max(save.medals.length, 9);
+    state.resultCard = {
+      kicker: '🏆 CHAMPION OF THE CRACKED HOUSE',
+      title: 'YOU WIN 7 — 5',
+      sub: `4 ends vs ${state.skip.name} · hammer yours at the last stone`,
+      rows: [
+        ['Ice faults made', `${state.cracks.length}`],
+        ['Biggest fault web', '⛓ ×3'],
+        ['Problems cleared', `${Math.max(save.scenariosCleared.length, 8)}/${SCENARIO_COUNT}`],
+        ['Medals earned', `${medalsShown}/${MEDAL_COUNT}`],
+      ],
+      medalFrac: medalsShown / MEDAL_COUNT,
+    };
+    presetPanel({ shotCall: 'draw', weight: 326, curl: 0.55, startText: '▶ REMATCH',
+      msg: 'Final: you win 7–5. A fault web ×3 on the sheet — and you curled around every link.' });
   }
   refreshBoard();
 }
@@ -507,8 +623,8 @@ if (shotMode) {
   // Menu backdrop: a living sheet behind the panel.
   state.stones = [presetStone('rival', 814, 384, 0.6), presetStone('you', 768, 440, -0.4),
     presetStone('you', 646, 368), presetStone('rival', 862, 448, 1.1)];
-  state.cracks = [presetFault(726, 402, 0.8, 0.5, 11)];
-  presetTrail([[430, 430], [540, 420], [650, 408], [730, 406]]);
+  state.cracks = presetWeb(11);
+  presetTrail(430, 432, 724, 408, 16);
   state.end = 1; state.score = { you: 0, rival: 0 };
   refreshBoard();
 }
@@ -518,7 +634,8 @@ window.__crackedHouse = {
   get state() {
     return { mode: state.mode, phase: state.phase, end: state.end, score: { ...state.score },
       hammer: state.hammer, turnTeam: state.turnTeam, stones: state.stones.length,
-      cracks: state.cracks.length, thrown: { ...state.thrown },
+      cracks: state.cracks.length, maxChain: chainSummary(state.cracks).maxChain,
+      thrown: { ...state.thrown },
       delivering: !!state.delivering, message: $('message').textContent };
   },
   counts: { catalogue: CATALOGUE_TOTAL, scenarios: SCENARIO_COUNT, medals: MEDAL_COUNT, skips: RIVAL_SKIPS.length },

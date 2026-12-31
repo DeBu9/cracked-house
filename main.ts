@@ -1,7 +1,8 @@
 // CRACKED HOUSE hand-in: this entrypoint packages the finished curling game
 // for the make.fun judges. The hook is destructive ice — a hard take-out
-// fractures the sheet, that fault stays put for the rest of the match, and
-// every later stone has to be curled around the damage its own team caused.
+// fractures the sheet, overlapping faults link into a glowing web that kicks
+// far harder than a lone crack, and every later stone must be curled around
+// (or swept through) the damage its own team caused.
 // Before anything is copied out, the guard below refuses a broken hand-in:
 // the playable page must be present and the screenshot set must be complete,
 // so a missing cover image fails loudly here instead of at scoring time.
@@ -32,7 +33,7 @@ const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 // Authored pre-flight for this specific entry: confirm the game page and a
 // judge-ready screenshot set exist before the generic copy step runs.
 const crackedHouseTitle =
-  'CRACKED HOUSE — every take-out cracks the ice, and the next stone must curl around the damage you made';
+  'CRACKED HOUSE — every take-out cracks the ice, and linked cracks form a web that kicks the next stone sideways';
 const entryPage = join(here, 'game', 'index.html');
 if (!existsSync(entryPage)) {
   throw new Error(`CRACKED HOUSE hand-in aborted: playable page missing at ${entryPage}`);
@@ -49,8 +50,8 @@ if (screenshotNames.length < 3 || screenshotNames.length > 4) {
   );
 }
 console.log(
-  `${crackedHouseTitle} | 15,552 verified shot lines, 24 cracked-end problems, ` +
-    `18 medals, 6 rival skips | handing in ${screenshotNames.length} screenshots: ${screenshotNames.join(', ')}`,
+  `${crackedHouseTitle} | 62,208 verified shot lines, 24 cracked-end problems, ` +
+    `20 medals, 6 rival skips | handing in ${screenshotNames.length} screenshots: ${screenshotNames.join(', ')}`,
 );
 
 mkdirSync(out, { recursive: true });

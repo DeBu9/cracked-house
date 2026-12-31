@@ -1,10 +1,12 @@
 // Rival skips: six named opponents with real styles. The AI plans around
-// crack faults by simulating candidate shots with the true physics and
-// scoring the resulting house — a fault on the draw line genuinely
-// changes which shot it picks.
+// crack faults and linked fault webs by simulating candidate shots with
+// the true physics and scoring the resulting house — a web on the draw
+// line genuinely changes which shot it picks, and aggressive skips will
+// happily link a web on purpose while patient ones refuse to.
 import { simulateShot, SHEET, WEIGHTS } from './stone-physics.js';
 import { scoreEnd, distToButton, stoneInHouse } from './end-scoring.js';
 import { solveAimAngle } from './shot-planner.js';
+import { chainSummary } from './cracks-link-into-a-web.js';
 
 export const RIVAL_SKIPS = [
   { name: 'Maren Voss', style: 'Patient draw artist', aggression: 0.25, accuracy: 0.92, turnBias: 0.7, blurb: 'Draws around your guards; hates cracking good ice.' },
@@ -47,6 +49,7 @@ export function chooseAiShot(stones, cracks, skip, stonesLeft, rng = Math.random
   }
   if (stonesLeft <= 1 && yourBest.length) add('takeout', yourBest[0].x, yourBest[0].y, 545, 0);
 
+  const linksBefore = chainSummary(cracks).linkCount;
   let best = null;
   for (const c of candidates) {
     const angle = solveAimAngle(stones, cracks, c.tx, c.ty, c.weight, c.turn, team);
@@ -54,6 +57,12 @@ export function chooseAiShot(stones, cracks, skip, stonesLeft, rng = Math.random
     let value = boardValue(result.stones, team);
     if (c.kind === 'takeout') value += skip.aggression * 26 - result.newCracks * (1 - skip.aggression) * 14;
     if (result.deflections > 0) value -= 9; // skips distrust fault kicks
+    // Crossing a linked web is far less predictable than a lone fault.
+    if (result.deflections > 0 && result.maxChain >= 2) value -= 12 * (result.maxChain - 1);
+    // Linking a new web: the hammer loves it, the draw artist hates it.
+    if (result.linkCount > linksBefore) {
+      value += skip.aggression * 20 - (1 - skip.aggression) * 22;
+    }
     value += rng() * 4;
     if (!best || value > best.value) best = { ...c, angle, value };
   }

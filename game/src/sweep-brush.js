@@ -1,7 +1,9 @@
 // Sweeping: the brush trail, the two sweepers flanking the stone, and
 // polishing faults shut. Sweeping cuts friction and straightens curl
 // (see stone-physics), so the line visibly bends longer and straighter.
+// Polishing a linked fault below the link threshold BREAKS the web.
 import { polishFaultBySweeping } from './crack-faults.js';
+import { linkFaultChains } from './cracks-link-into-a-web.js';
 
 export class BrushTrail {
   constructor() { this.points = []; }
@@ -20,15 +22,18 @@ export class BrushTrail {
 }
 
 // While the brush is down near a fault, the fault polishes partly shut.
-// Returns total severity polished away this call (for sound + message).
+// Returns severity polished away plus whether that polishing snapped a
+// web link (the biggest chain shrank) — sweeping is how you break a web.
 export function sweepOverFaults(stone, cracks, dt) {
+  const before = linkFaultChains(cracks).maxChain;
   let polished = 0;
   for (const crack of cracks) {
     if (Math.hypot(stone.x - crack.x, stone.y - crack.y) < crack.radius + 26) {
       polished += polishFaultBySweeping(crack, dt * 0.16);
     }
   }
-  return polished;
+  const after = polished > 0 ? linkFaultChains(cracks).maxChain : before;
+  return { polished, brokeWeb: before >= 2 && after < before, maxChain: after };
 }
 
 // Sweeper brush positions: two brushes working just ahead of the stone.
