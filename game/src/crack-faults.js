@@ -18,20 +18,23 @@ export function makeCrackFault(x, y, impactSpeed, impactAngle, seed) {
   const severity = Math.min(1, 0.35 + (impactSpeed - CRACK_IMPACT_SPEED) / 380);
   const rand = seededRandom(seed);
   const branches = [];
-  const branchCount = 5 + Math.round(severity * 4);
+  const branchCount = 7 + Math.round(severity * 5);
   for (let i = 0; i < branchCount; i++) {
     const base = impactAngle + (rand() - 0.5) * 2.4 + (i / branchCount) * Math.PI * 2;
     const points = [{ x, y }];
     let px = x, py = y, ang = base;
-    const segs = 2 + Math.floor(rand() * 3);
+    // Short, sharply kinked segments: a fracture starburst, not a twig.
+    const segs = 3 + Math.floor(rand() * 3);
     for (let j = 0; j < segs; j++) {
-      const len = (9 + rand() * 17) * (0.55 + severity * 0.7);
-      ang += (rand() - 0.5) * 0.9;
+      const len = (7 + rand() * 13) * (0.55 + severity * 0.7);
+      ang += (rand() - 0.5) * 1.25;
       px += Math.cos(ang) * len; py += Math.sin(ang) * len;
       points.push({ x: px, y: py });
-      if (rand() < 0.55) { // twig branch
-        const ta = ang + (rand() < 0.5 ? 0.8 : -0.8);
-        points.push({ x: px + Math.cos(ta) * len * 0.55, y: py + Math.sin(ta) * len * 0.55 });
+      if (rand() < 0.6) { // hairline side-fracture off the main crack
+        const ta = ang + (rand() < 0.5 ? 0.9 : -0.9);
+        const mx = px + Math.cos(ta) * len * 0.4, my = py + Math.sin(ta) * len * 0.4;
+        points.push({ x: mx, y: my });
+        points.push({ x: mx + Math.cos(ta + 0.7) * len * 0.3, y: my + Math.sin(ta + 0.7) * len * 0.3 });
         points.push({ x: px, y: py });
       }
     }

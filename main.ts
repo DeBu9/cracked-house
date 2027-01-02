@@ -1,8 +1,9 @@
 // CRACKED HOUSE hand-in: this entrypoint packages the finished curling game
-// for the make.fun judges. The hook is destructive ice — a hard take-out
-// fractures the sheet, overlapping faults link into a glowing web that kicks
-// far harder than a lone crack, and every later stone must be curled around
-// (or swept through) the damage its own team caused.
+// for the make.fun judges. The hook: the ice remembers every hit — win a
+// take-out and your next stone must cross your own damage, because hard
+// hits fracture the sheet, overlapping faults link into a glowing web that
+// kicks far harder than a lone crack, and the sheet's temperature (cold
+// fast / standard / warm grippy) decides how far that damage throws you.
 // Before anything is copied out, the guard below refuses a broken hand-in:
 // the playable page must be present and the screenshot set must be complete,
 // so a missing cover image fails loudly here instead of at scoring time.
@@ -33,7 +34,7 @@ const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 // Authored pre-flight for this specific entry: confirm the game page and a
 // judge-ready screenshot set exist before the generic copy step runs.
 const crackedHouseTitle =
-  'CRACKED HOUSE — every take-out cracks the ice, and linked cracks form a web that kicks the next stone sideways';
+  'CRACKED HOUSE — the ice remembers every hit: win a take-out and your next stone must cross your own damage · 186,624 verified shot lines · 24 cracked-end problems · 23 medals · 6 rival skips';
 const entryPage = join(here, 'game', 'index.html');
 if (!existsSync(entryPage)) {
   throw new Error(`CRACKED HOUSE hand-in aborted: playable page missing at ${entryPage}`);
@@ -50,8 +51,7 @@ if (screenshotNames.length < 3 || screenshotNames.length > 4) {
   );
 }
 console.log(
-  `${crackedHouseTitle} | 62,208 verified shot lines, 24 cracked-end problems, ` +
-    `20 medals, 6 rival skips | handing in ${screenshotNames.length} screenshots: ${screenshotNames.join(', ')}`,
+  `${crackedHouseTitle} | handing in ${screenshotNames.length} screenshots: ${screenshotNames.join(', ')}`,
 );
 
 mkdirSync(out, { recursive: true });

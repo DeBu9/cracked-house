@@ -3,7 +3,9 @@
 // crack fault — or a linked fault web — will kick the stone; it also
 // draws the same shot on clean ice as a ghost line so the kick is
 // visible as the gap between the two lines. The catalogue is every
-// combination of aim x weight x curl x sweep plan x fault-web state,
+// combination of aim x weight x curl x sweep plan x fault-web state x
+// ice condition (cold fast / standard / warm grippy — the ice
+// remembers, and its temperature decides how far damage throws you),
 // simulated and counted by tools/verify-shot-catalogue.mjs.
 import { simulateShot, SHEET } from './stone-physics.js';
 import { makeCrackFault } from './crack-faults.js';
@@ -15,9 +17,11 @@ export const CATALOGUE = {
   curls: 9,        // full in-turn through full out-turn
   sweepPlans: 6,   // never / early / late / full / fault-polish / stop-go
   webStates: 4,    // clean ice / single fault / linked pair / triple web
+  iceConditions: 3, // cold fast / standard / warm grippy
 };
 export const CATALOGUE_TOTAL = CATALOGUE.aimPoints * CATALOGUE.weights *
-  CATALOGUE.curls * CATALOGUE.sweepPlans * CATALOGUE.webStates; // 62,208
+  CATALOGUE.curls * CATALOGUE.sweepPlans * CATALOGUE.webStates *
+  CATALOGUE.iceConditions; // 186,624
 
 // The four fault-web states every catalogue shot is simulated on. The
 // linked pair and triple web really link under linkFaultChains, so the
@@ -58,10 +62,10 @@ export function catalogueShot(aimI, weightI, curlI, sweepI) {
 // Predicted line for the HUD: the real path on this damaged sheet, the
 // ghost path the same shot would take on clean ice, and the first point
 // where a fault/web kicks the stone off that ghost line.
-export function predictLine(stones, cracks, aimAngle, weight, turn, sweeping) {
+export function predictLine(stones, cracks, aimAngle, weight, turn, sweeping, ice = null) {
   const plan = sweeping ? () => true : null;
-  const result = simulateShot(stones, cracks, aimAngle, weight, turn, plan);
-  const clean = simulateShot(stones, [], aimAngle, weight, turn, plan);
+  const result = simulateShot(stones, cracks, aimAngle, weight, turn, plan, 'you', ice);
+  const clean = simulateShot(stones, [], aimAngle, weight, turn, plan, 'you', ice);
   return { path: result.path, cleanPath: clean.path, rest: result.delivered,
     cleanRest: clean.delivered, hits: result.hits, newCracks: result.newCracks,
     deflections: result.deflections, kickPoint: result.deflectPoints[0] || null,
@@ -73,10 +77,10 @@ export function predictLine(stones, cracks, aimAngle, weight, turn, sweeping) {
 // Where a stone aimed at (tx,ty) with given weight/turn must be released:
 // solve the aim angle by simulating, so draws curl onto the button and
 // take-outs arrive on line despite faults. Used by AI and shot presets.
-export function solveAimAngle(stones, cracks, tx, ty, weight, turn, team = 'you') {
+export function solveAimAngle(stones, cracks, tx, ty, weight, turn, team = 'you', ice = null) {
   let angle = Math.atan2(ty - SHEET.centerY, tx - SHEET.hackX);
   for (let i = 0; i < 5; i++) {
-    const r = simulateShot(stones, cracks, angle, weight, turn, null, team);
+    const r = simulateShot(stones, cracks, angle, weight, turn, null, team, ice, { recordPath: false });
     const rest = r.delivered;
     // Lateral miss at the target's x, corrected into an angle change.
     const miss = (rest.y - ty) * Math.min(1, Math.max(0.25, (tx - SHEET.hackX) / 720));

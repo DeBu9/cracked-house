@@ -12,23 +12,47 @@ const TEAM_COLORS = { you: '#d92632', rival: '#f2b705' };
 const TEAM_DARK = { you: '#8c1d26', rival: '#9a6b00' };
 export function teamColor(team) { return TEAM_COLORS[team]; }
 
-function pebbleIce(ctx) {
+// The sheet's temperature is visible: cold ice is deep blue and
+// frosty, warm ice is pale with a wet sheen. The condition name rides
+// in the top boards so every screenshot states which ice this is.
+function pebbleIce(ctx, ice) {
+  const palettes = {
+    cold: ['#b9d9ee', '#d9edf9', '#a9cfe9'],
+    standard: ['#dceef7', '#eef7fb', '#d4e8f2'],
+    warm: ['#e8f1f2', '#f7fbfb', '#ddebee'],
+  };
+  const pal = palettes[ice ? ice.id : 'standard'] || palettes.standard;
   const g = ctx.createLinearGradient(0, SHEET.top, 0, SHEET.bottom);
-  g.addColorStop(0, '#dceef7'); g.addColorStop(0.5, '#eef7fb'); g.addColorStop(1, '#d4e8f2');
+  g.addColorStop(0, pal[0]); g.addColorStop(0.5, pal[1]); g.addColorStop(1, pal[2]);
   ctx.fillStyle = g;
   ctx.fillRect(SHEET.left, SHEET.top, SHEET.right - SHEET.left, SHEET.bottom - SHEET.top);
-  ctx.fillStyle = 'rgba(255,255,255,0.5)';
   let seed = 42;
   const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
   for (let i = 0; i < 900; i++) {
     ctx.fillRect(SHEET.left + rand() * (SHEET.right - SHEET.left),
       SHEET.top + rand() * (SHEET.bottom - SHEET.top), 2, 2);
+  }
+  if (ice && ice.id === 'warm') { // wet sheen streaks on grippy ice
+    ctx.fillStyle = 'rgba(255,255,255,0.20)';
+    for (let i = 0; i < 26; i++) {
+      const y = SHEET.top + rand() * (SHEET.bottom - SHEET.top);
+      ctx.fillRect(SHEET.left + rand() * 500, y, 180 + rand() * 320, 5);
+    }
+  }
+  if (ice && ice.id === 'cold') { // frost sparkle on fast ice
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    for (let i = 0; i < 260; i++) {
+      ctx.fillRect(SHEET.left + rand() * (SHEET.right - SHEET.left),
+        SHEET.top + rand() * (SHEET.bottom - SHEET.top), 2.6, 2.6);
+    }
   }
   ctx.fillStyle = '#123a5c';
   ctx.fillRect(SHEET.left - 8, SHEET.top - 10, SHEET.right - SHEET.left + 16, 10);
   ctx.fillRect(SHEET.left - 8, SHEET.bottom, SHEET.right - SHEET.left + 16, 10);
   ctx.fillStyle = '#bfe0f2'; ctx.font = 'bold 15px system-ui, sans-serif'; ctx.textAlign = 'center';
-  ctx.fillText('CRACKED HOUSE CURLING CLUB · SHEET 1 · EST. 2026', (SHEET.left + SHEET.right) / 2, SHEET.top - 2);
+  const iceTag = ice ? ` · ${ice.temp} ${ice.short} ICE` : '';
+  ctx.fillText(`CRACKED HOUSE CURLING CLUB · SHEET 1${iceTag}`, (SHEET.left + SHEET.right) / 2, SHEET.top - 2);
 }
 
 function sheetLines(ctx) {
@@ -42,7 +66,7 @@ function sheetLines(ctx) {
   for (const x of [SHEET.teeX, SHEET.backX]) {
     ctx.beginPath(); ctx.moveTo(x, SHEET.top); ctx.lineTo(x, SHEET.bottom); ctx.stroke();
   }
-  ctx.fillStyle = '#1e5a8c'; ctx.fillText('BACK', SHEET.backX - 6, SHEET.top + 24);
+  ctx.fillStyle = '#1e5a8c'; ctx.fillText('BACK', SHEET.backX - 30, SHEET.top + 24);
   ctx.fillStyle = '#33414e'; // hack
   ctx.fillRect(SHEET.hackX - 26, SHEET.centerY - 30, 10, 60);
   ctx.font = 'bold 15px system-ui'; ctx.fillText('HACK', SHEET.hackX - 4, SHEET.centerY + 56);
@@ -60,28 +84,39 @@ function houseRings(ctx) {
   ctx.fillText('BUTTON', x, y - r - 12);
 }
 
-// One fault: branching cracks. Linked faults burn amber underneath so a
-// web reads at thumbnail size; a fresh fault flashes white as it opens.
+// One fault: a bright ice fracture — cyan glow under a white crack
+// line with a hairline dark core, shard dots at the branch tips.
+// Linked faults glow harder so a web reads at thumbnail size; a fresh
+// fault flashes white as it opens.
 function drawFault(ctx, crack, time) {
   const fresh = Math.max(0, 1 - (time - crack.born) / 0.9);
   const linked = (crack.chainSize || 1) >= 2;
   ctx.save();
-  ctx.lineCap = 'round';
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const sev = 0.5 + crack.severity;
   const passes = linked
-    ? [[9, 'rgba(255,140,0,0.40)'], [5, 'rgba(10,60,90,0.35)'], [2.6, '#083b57']]
-    : [[5, 'rgba(10,60,90,0.30)'], [2.4, '#0b4f6c']];
+    ? [[11, 'rgba(56,189,248,0.42)'], [6, 'rgba(186,230,253,0.85)'], [3.2, '#ffffff'], [1.3, 'rgba(8,71,99,0.9)']]
+    : [[8, 'rgba(56,189,248,0.34)'], [4.4, 'rgba(224,242,254,0.9)'], [2.4, '#ffffff'], [1.1, 'rgba(8,71,99,0.85)']];
   for (const pass of passes) {
-    ctx.strokeStyle = pass[1]; ctx.lineWidth = pass[0] * (0.5 + crack.severity);
+    ctx.strokeStyle = pass[1]; ctx.lineWidth = pass[0] * sev;
     for (const branch of crack.branches) {
       ctx.beginPath();
       branch.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
       ctx.stroke();
     }
   }
+  // impact crater + ice-chip dots where branches end
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.beginPath(); ctx.arc(crack.x, crack.y, 3.4 * sev, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(125,211,252,0.8)';
+  for (const branch of crack.branches) {
+    const tip = branch[branch.length - 1];
+    ctx.beginPath(); ctx.arc(tip.x, tip.y, 2.1, 0, Math.PI * 2); ctx.fill();
+  }
   if (fresh > 0) { // impact flash ring while the fault branches
     ctx.strokeStyle = `rgba(255,255,255,${fresh})`; ctx.lineWidth = 5;
     ctx.beginPath(); ctx.arc(crack.x, crack.y, 18 + (1 - fresh) * crack.radius * 1.3, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = `rgba(255,170,0,${fresh * 0.8})`; ctx.lineWidth = 3;
+    ctx.strokeStyle = `rgba(125,211,252,${fresh * 0.9})`; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(crack.x, crack.y, 10 + (1 - fresh) * crack.radius * 0.8, 0, Math.PI * 2); ctx.stroke();
   }
   ctx.restore();
@@ -104,14 +139,14 @@ function drawWebLinks(ctx, cracks, time) {
       [mx - px * 11, my - py * 11],
       [a.x + dx * 0.72 + px * 7, a.y + dy * 0.72 + py * 7],
       [b.x, b.y]];
-    for (const [w, style] of [[13, `rgba(255,120,0,${0.35 * pulse})`],
-      [6, `rgba(255,170,0,${0.85 * pulse})`], [2.5, '#fff3d6']]) {
+    for (const [w, style] of [[14, `rgba(14,165,233,${0.38 * pulse})`],
+      [7, `rgba(56,189,248,${0.9 * pulse})`], [3, '#ffffff']]) {
       ctx.strokeStyle = style; ctx.lineWidth = w;
       ctx.beginPath();
       jag.forEach((p, i) => (i ? ctx.lineTo(p.x ?? p[0], p.y ?? p[1]) : ctx.moveTo(p[0], p[1])));
       ctx.stroke();
     }
-    // stress node where the link grips
+    // amber stress node where the link grips (the one warm accent)
     ctx.fillStyle = '#ff8c00';
     ctx.beginPath(); ctx.arc(mx, my, 6, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#fff3d6';
@@ -138,37 +173,56 @@ function drawShards(ctx, shards) {
   ctx.restore();
 }
 
-// A granite stone seen from above: grey body, team-colour band, and the
-// gooseneck handle across the middle (rotated by spin so curl reads).
+// A granite stone seen from above, like the real thing: speckled grey
+// granite body with a polished striking band, and the ONLY team colour
+// is the gooseneck handle grip on its two metal posts. (No coloured
+// ring + bar: that read as a prohibition sign, not a curling stone.)
 function drawStone(ctx, s, isShot) {
   const r = SHEET.stoneR;
   ctx.save();
   ctx.fillStyle = 'rgba(20,50,80,0.30)';
   ctx.beginPath(); ctx.ellipse(s.x + 4, s.y + 6, r, r * 0.82, 0, 0, Math.PI * 2); ctx.fill();
+  // granite body
   const g = ctx.createRadialGradient(s.x - 6, s.y - 7, 3, s.x, s.y, r + 2);
-  g.addColorStop(0, '#f2f5f7'); g.addColorStop(0.72, '#b7c6d1'); g.addColorStop(1, '#6b8296');
+  g.addColorStop(0, '#d7dee3'); g.addColorStop(0.62, '#a7b6c0'); g.addColorStop(1, '#5f7484');
   ctx.fillStyle = g;
   ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = '#2c3e4c'; ctx.lineWidth = 2.2; ctx.stroke();
-  // thin team-colour ring near the rim (not a band: no prohibition sign)
-  ctx.strokeStyle = TEAM_COLORS[s.team]; ctx.lineWidth = 3.6;
-  ctx.beginPath(); ctx.arc(s.x, s.y, r * 0.86, 0, Math.PI * 2); ctx.stroke();
-  // pale striking face
-  ctx.fillStyle = '#e9eff4';
-  ctx.beginPath(); ctx.arc(s.x, s.y, r * 0.74, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(44,62,76,0.35)'; ctx.lineWidth = 1.2; ctx.stroke();
-  // gooseneck handle: short team-colour grip bar on two posts
+  // granite speckle, deterministic per stone so it never shimmers
+  ctx.save();
+  ctx.beginPath(); ctx.arc(s.x, s.y, r - 1, 0, Math.PI * 2); ctx.clip();
+  let seed = (s.id * 2654435761) >>> 0 || 7;
+  const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < 46; i++) {
+    const ang = rand() * Math.PI * 2, dist = Math.sqrt(rand()) * (r - 3);
+    ctx.fillStyle = rand() < 0.55 ? 'rgba(52,68,82,0.55)' : 'rgba(240,246,250,0.7)';
+    ctx.beginPath();
+    ctx.arc(s.x + Math.cos(ang) * dist, s.y + Math.sin(ang) * dist, 0.9 + rand() * 1.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+  ctx.strokeStyle = '#33434f'; ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.arc(s.x, s.y, r, 0, Math.PI * 2); ctx.stroke();
+  // polished striking band + groove (grey, like real granite)
+  ctx.strokeStyle = 'rgba(240,246,250,0.75)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(s.x, s.y, r * 0.88, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(51,67,79,0.5)'; ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.arc(s.x, s.y, r * 0.76, 0, Math.PI * 2); ctx.stroke();
+  // gooseneck handle: two steel posts + thick team-colour grip
   ctx.translate(s.x, s.y); ctx.rotate(s.spin || 0);
-  ctx.fillStyle = TEAM_DARK[s.team];
-  ctx.beginPath(); ctx.arc(-r * 0.42, 0, r * 0.13, 0, Math.PI * 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(r * 0.42, 0, r * 0.13, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = 'rgba(20,40,60,0.35)';
-  ctx.beginPath(); ctx.roundRect(-r * 0.55 + 2, -r * 0.16 + 3, r * 1.1, r * 0.34, r * 0.17); ctx.fill();
-  ctx.fillStyle = '#26313b';
-  ctx.beginPath(); ctx.roundRect(-r * 0.55, -r * 0.17, r * 1.1, r * 0.34, r * 0.17); ctx.fill();
-  ctx.strokeStyle = 'rgba(10,20,30,0.6)'; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.beginPath(); ctx.roundRect(-r * 0.67 + 2, -r * 0.25 + 3, r * 1.34, r * 0.5, r * 0.25); ctx.fill();
+  for (const px of [-r * 0.52, r * 0.52]) {
+    const post = ctx.createRadialGradient(px - 1.5, -1.5, 0.5, px, 0, r * 0.17);
+    post.addColorStop(0, '#e8eef2'); post.addColorStop(1, '#5b6b78');
+    ctx.fillStyle = post;
+    ctx.beginPath(); ctx.arc(px, 0, r * 0.17, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(30,45,58,0.65)'; ctx.lineWidth = 1.2; ctx.stroke();
+  }
   ctx.fillStyle = TEAM_COLORS[s.team];
-  ctx.beginPath(); ctx.roundRect(-r * 0.55, -r * 0.17, r * 1.1, r * 0.13, r * 0.07); ctx.fill();
+  ctx.beginPath(); ctx.roundRect(-r * 0.67, -r * 0.25, r * 1.34, r * 0.5, r * 0.25); ctx.fill();
+  ctx.strokeStyle = TEAM_DARK[s.team]; ctx.lineWidth = 1.8; ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.45)'; // grip highlight
+  ctx.beginPath(); ctx.roundRect(-r * 0.58, -r * 0.21, r * 1.16, r * 0.16, r * 0.08); ctx.fill();
   ctx.restore();
   if (isShot) { // gold ring; the SHOT pill is placed separately, off-stone
     ctx.strokeStyle = '#ffb400'; ctx.lineWidth = 3.5; ctx.setLineDash([7, 5]);
@@ -364,9 +418,15 @@ function drawBanner(ctx, banner) {
   ctx.fillStyle = 'rgba(8,47,73,0.94)';
   ctx.beginPath(); ctx.roundRect(24, 618, 1006, 84, 14); ctx.fill();
   ctx.strokeStyle = 'rgba(255,224,138,0.55)'; ctx.lineWidth = 2; ctx.stroke();
-  ctx.fillStyle = '#ffffff'; ctx.font = 'bold 33px system-ui'; ctx.textAlign = 'left';
+  ctx.textAlign = 'left';
+  const fitBanner = (text, size) => {
+    let px = size;
+    ctx.font = `bold ${px}px system-ui`;
+    while (ctx.measureText(text).width > 958 && px > 15) { px -= 1; ctx.font = `bold ${px}px system-ui`; }
+  };
+  ctx.fillStyle = '#ffffff'; fitBanner(banner.title, 33);
   ctx.fillText(banner.title, 48, 660);
-  ctx.fillStyle = '#ffe08a'; ctx.font = 'bold 21px system-ui';
+  ctx.fillStyle = '#ffe08a'; fitBanner(banner.sub, 21);
   ctx.fillText(banner.sub, 48, 690);
   ctx.restore();
 }
@@ -375,7 +435,7 @@ function drawBanner(ctx, banner) {
 // house and web still visible behind/right of it.
 function drawResultCard(ctx, card) {
   ctx.save();
-  const x = 44, y = 124, w = 592, h = 436;
+  const x = 44, y = 118, w = 592, h = 456;
   ctx.fillStyle = 'rgba(6,32,54,0.96)';
   ctx.beginPath(); ctx.roundRect(x, y, w, h, 20); ctx.fill();
   ctx.strokeStyle = '#ffb400'; ctx.lineWidth = 4; ctx.stroke();
@@ -397,7 +457,7 @@ function drawResultCard(ctx, card) {
   ctx.beginPath(); ctx.moveTo(x + 44, y + 192); ctx.lineTo(x + w - 44, y + 192); ctx.stroke();
   ctx.textAlign = 'left'; ctx.font = 'bold 23px system-ui';
   card.rows.forEach((row, i) => {
-    const ry = y + 238 + i * 44;
+    const ry = y + 230 + i * 38;
     ctx.fillStyle = '#cfe8f7'; ctx.fillText(row[0], x + 48, ry);
     ctx.fillStyle = '#ffe08a'; ctx.textAlign = 'right';
     ctx.fillText(row[1], x + w - 48, ry);
@@ -421,7 +481,7 @@ export function drawSheet(ctx, state, view = { scale: 1.064, cx: 503, cy: 396 })
   ctx.save();
   ctx.fillStyle = '#0e2c47'; ctx.fillRect(0, 0, 1280, 720);
   ctx.translate(525, 396); ctx.scale(view.scale, view.scale); ctx.translate(-view.cx, -view.cy);
-  pebbleIce(ctx);
+  pebbleIce(ctx, state.ice);
   sheetLines(ctx);
   houseRings(ctx);
   drawBrushTrail(ctx, state.trail);

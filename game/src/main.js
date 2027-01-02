@@ -1,8 +1,9 @@
-// CRACKED HOUSE — every take-out cracks the ice, and linked cracks
-// form a web that kicks the next stone sideways.
-// Match flow, input, AI turns, medals, screenshot scenes.
+// CRACKED HOUSE — the ice remembers every hit: win a take-out and
+// your next stone must cross your own damage, on cold, standard or
+// warm ice. Match flow, input, AI turns, medals, screenshot scenes.
 import { SHEET, WEIGHTS, createStone, releaseStone, stepPhysics, stonesAtRest,
-  removeOutOfPlay, stoneSpeed } from './stone-physics.js';
+  removeOutOfPlay, stoneSpeed, iceWeight } from './stone-physics.js';
+import { ICE_COUNT, iceById } from './ice-remembers.js';
 import { makeCrackFault } from './crack-faults.js';
 import { linkFaultChains, chainSummary } from './cracks-link-into-a-web.js';
 import { BrushTrail, sweepOverFaults } from './sweep-brush.js';
@@ -26,7 +27,8 @@ const state = {
   score: { you: 0, rival: 0 }, end: 1, totalEnds: save.ends || 4, hammer: 'you',
   turnTeam: 'rival', thrown: { you: 0, rival: 0 }, stonesPerEnd: 8,
   delivering: null, sweeping: false, sweepHeld: false, aimAngle: 0,
-  weight: WEIGHTS.draw, curl: 0.55, plannerOn: true, planner: null,
+  ice: iceById(save.ice), weight: iceWeight(WEIGHTS.draw, iceById(save.ice)),
+  curl: 0.55, plannerOn: true, planner: null,
   banner: null, resultCard: null, shards: [], time: 0,
   skip: RIVAL_SKIPS[save.skipIndex || 0], scenario: null,
   labelAllFaults: true, aimGuide: true, view: { scale: 1.064, cx: 503, cy: 396 },
@@ -49,6 +51,7 @@ function refreshBoard() {
   $('boardYou').textContent = state.score.you;
   $('boardRival').textContent = state.score.rival;
   $('boardRivalName').textContent = state.skip.name.split(' ')[0].toUpperCase();
+  $('boardIce').textContent = `${state.ice.temp} ${state.ice.short}`;
   $('boardFaults').textContent = state.cracks.length;
   const webNow = chainSummary(state.cracks);
   $('boardWeb').textContent = webNow.maxChain >= 2 ? `×${webNow.maxChain}` : '—';
@@ -56,19 +59,26 @@ function refreshBoard() {
   $('stonesLeft').textContent = '●'.repeat(Math.max(0, left)) + '○'.repeat(Math.max(0, state.stonesPerEnd - left));
   $('stonesLeft').style.color = state.turnTeam === 'you' ? '#ff5b66' : '#ffd23e';
   $('counts').innerHTML =
-    `<b>${CATALOGUE_TOTAL.toLocaleString()}</b> verified shot lines (24×12×9×6×4 web states, all simulated)<br>` +
-    `<b>${SCENARIO_COUNT}</b> problems · <b>${MEDAL_COUNT}</b> medals (${save.medals.length} earned) · <b>${RIVAL_SKIPS.length}</b> rival skips<br>` +
-    (webNow.maxChain >= 2
-      ? `⛓ <b>Fault web ×${webNow.maxChain}</b> on this sheet — crossing it kicks harder. Sweep a link shut to break it.`
-      : `Faults on this sheet: <b>${state.cracks.length}</b> — overlapping faults link into a web.`);
-  $('weightLabel').textContent = `· ${shotName(state.weight)} ${state.weight}`;
+    `<b>${CATALOGUE_TOTAL.toLocaleString()}</b> verified shot lines<br>` +
+    `24×12×9×6×4 webs×3 ices simulated<br>` +
+    `<b>${SCENARIO_COUNT}</b> problems · <b>${MEDAL_COUNT}</b> medals (${save.medals.length}) · <b>${RIVAL_SKIPS.length}</b> skips`;
+  // Ice is picked before the match (any time in practice); it locks
+  // while a match/problem is live so the sheet can't change mid-end.
+  const iceLocked = (state.mode === 'match' || state.mode === 'scenario') &&
+    state.phase !== 'menu' && state.phase !== 'done';
+  document.querySelectorAll('#iceRow button').forEach((b) => {
+    b.classList.toggle('active', b.dataset.ice === state.ice.id);
+    b.disabled = iceLocked && !shotMode;
+    b.title = iceLocked ? 'Ice locks during a match — pick before you play' : iceById(b.dataset.ice).blurb;
+  });
+  $('weightLabel').textContent = `· ${shotName(state.weight, state.ice)} ${state.weight}`;
   $('curlLabel').textContent = state.curl === 0 ? '· straight'
     : `· ${state.curl > 0 ? 'in-turn ↷' : 'out-turn ↶'} ${Math.abs(Math.round(state.curl * 100))}%`;
 }
 
 function updatePlanner() {
   if (!state.plannerOn || state.phase !== 'aim' || state.turnTeam !== 'you') { state.planner = null; return; }
-  state.planner = predictLine(state.stones, state.cracks, state.aimAngle, state.weight, state.curl, false);
+  state.planner = predictLine(state.stones, state.cracks, state.aimAngle, state.weight, state.curl, false, state.ice);
 }
 
 // ---------- match / end flow ----------
@@ -79,7 +89,7 @@ function startMatch() {
   state.matchStats = { faultsMade: 0, polished: 0, maxDeficit: 0, deflectedScored: false };
   save.matches++; storeSave(save);
   startEnd();
-  message(`End 1 vs ${state.skip.name} (${state.skip.style}). You have hammer — last stone. ${state.skip.blurb}`);
+  message(`End 1 vs ${state.skip.name} (${state.skip.style}) on ${state.ice.name} ice ${state.ice.temp}. Hammer yours. ${state.skip.blurb}`);
 }
 function startScenario(scenario) {
   state.mode = 'scenario'; state.scenario = scenario;
@@ -92,13 +102,13 @@ function startScenario(scenario) {
   linkFaultChains(state.cracks);
   state.matchStats = { faultsMade: 0, polished: 0, maxDeficit: 0, deflectedScored: false };
   startEnd(true);
-  message(`Problem ${scenario.id}: ${scenario.name}. ${scenario.brief} Goal: score ${scenario.goal}.`);
+  message(`Problem ${scenario.id}: ${scenario.name} on ${state.ice.name} ice ${state.ice.temp}. ${scenario.brief} Goal: score ${scenario.goal}.`);
 }
 function startPractice() {
   state.mode = 'practice'; state.score = { you: 0, rival: 0 }; state.cracks = [];
   state.stonesPerEnd = 8; state.hammer = 'you'; state.scenario = null;
   startEnd();
-  message('Practice ice: throw freely, crack it with take-outs, link a web, sweep it broken. R clears stones.');
+  message(`Practice on ${state.ice.name} ice ${state.ice.temp}: throw freely, crack it, link a web, sweep it broken. Change ice any time here. R clears stones.`);
 }
 function startEnd(keepPreset = false) {
   state.stones = keepPreset && state.scenario
@@ -233,6 +243,10 @@ function finishMatch(summary) {
   const tied = state.score.you === state.score.rival;
   if (won) {
     save.wins++; save.bestMargin = Math.max(save.bestMargin, state.score.you - state.score.rival);
+    if (!save.winsByIce.includes(state.ice.id)) save.winsByIce.push(state.ice.id);
+    if (state.ice.id === 'cold') medal('cold-reader');
+    if (state.ice.id === 'warm') medal('warm-reader');
+    if (save.winsByIce.length >= ICE_COUNT) medal('three-ices');
     if (state.cracks.length === 0) medal('clean-sheet');
     if (state.matchStats.maxDeficit >= 3) medal('comeback');
     if (state.skip.name === 'Ingrid Halvorsen') medal('champion');
@@ -248,10 +262,11 @@ function finishMatch(summary) {
     title: tied ? `TIED ${state.score.you} — ${state.score.rival}`
       : won ? `YOU WIN ${state.score.you} — ${state.score.rival}`
       : `${state.skip.name.split(' ')[0].toUpperCase()} WINS ${state.score.rival} — ${state.score.you}`,
-    sub: `${state.totalEnds} ends vs ${state.skip.name} · hammer ${state.hammer === 'you' ? 'yours' : 'theirs'} at the last stone`,
+    sub: `${state.totalEnds} ends vs ${state.skip.name} · ${state.ice.name} ice ${state.ice.temp}`,
     rows: [
       ['Ice faults made', `${state.cracks.length}`],
       ['Biggest fault web', web >= 2 ? `⛓ ×${web}` : 'none linked'],
+      ['Ice conditions won', `${save.winsByIce.length}/${ICE_COUNT}`],
       ['Problems cleared', `${save.scenariosCleared.length}/${SCENARIO_COUNT}`],
       ['Medals earned', `${save.medals.length}/${MEDAL_COUNT}`],
     ],
@@ -268,7 +283,7 @@ function scheduleAi() {
   setTimeout(() => {
     if (state.phase !== 'aiThinking') return;
     const shot = chooseAiShot(state.stones, state.cracks, state.skip,
-      state.stonesPerEnd - state.thrown.rival);
+      state.stonesPerEnd - state.thrown.rival, Math.random, state.ice);
     state.aiSweepPlan = shot.sweepWhen;
     message(`${state.skip.name} calls ${shot.kind === 'takeout' ? 'a take-out — watch the ice' : shot.kind}.`);
     deliver('rival', shot.angle, shot.weight, shot.turn);
@@ -309,7 +324,7 @@ function frame(ts) {
       state.sweeping = stone.team === 'you' ? state.sweepHeld
         : !!(state.aiSweepPlan && state.aiSweepPlan(state.slideTime, stone));
       const events = stepPhysics(state.stones, state.cracks, 1 / 240,
-        { sweeping: state.sweeping, seedBase: 1000 + state.cracks.length * 77 });
+        { sweeping: state.sweeping, seedBase: 1000 + state.cracks.length * 77, ice: state.ice });
       for (const e of events) {
         if (e.type === 'hit') {
           state.shotStats.hitStone = true; state.shotStats.hits++;
@@ -319,7 +334,7 @@ function frame(ts) {
           state.matchStats.faultsMade++;
           sound.playCrack(e.crack.severity);
           spawnShards(e.crack.x, e.crack.y, 24, false);
-          message(`💥 TAKE-OUT CRACKS THE ICE! Fault ${Math.round(e.crack.severity * 100)}% — every later stone must curl around it.`);
+          message(`💥 TAKE-OUT WON — AND THE ICE REMEMBERS! Fault ${Math.round(e.crack.severity * 100)}%: the next stone must cross this damage.`);
           if (state.shotStats.team === 'you') {
             medal('first-crack');
             if (e.crack.severity >= 0.9) medal('shatter');
@@ -399,10 +414,12 @@ document.querySelectorAll('#shotRow button').forEach((btn) => {
     const kind = btn.dataset.shot;
     const rivalBest = state.stones.filter((s) => s.team === 'rival' && stoneInHouse(s))
       .sort((a, b) => distToButton(a) - distToButton(b))[0];
-    if (kind === 'guard') { setWeight(WEIGHTS.guard); state.aimAngle = solveAimAngle(state.stones, state.cracks, 648, SHEET.centerY, state.weight, state.curl); }
-    if (kind === 'draw') { setWeight(WEIGHTS.draw); state.aimAngle = solveAimAngle(state.stones, state.cracks, SHEET.house.x, SHEET.house.y, state.weight, state.curl); }
-    if (kind === 'freeze') { setWeight(WEIGHTS.freeze); const t = rivalBest || SHEET.house; state.aimAngle = solveAimAngle(state.stones, state.cracks, t.x - 38, t.y, state.weight, state.curl); }
-    if (kind === 'takeout') { setWeight(WEIGHTS.takeout); const t = rivalBest || SHEET.house; state.aimAngle = solveAimAngle(state.stones, state.cracks, t.x, t.y, state.weight, state.curl * 0.3); }
+    const W = (base) => iceWeight(base, state.ice); // ice-true call weight
+    const solve = (tx, ty, trn) => solveAimAngle(state.stones, state.cracks, tx, ty, state.weight, trn, 'you', state.ice);
+    if (kind === 'guard') { setWeight(W(WEIGHTS.guard)); state.aimAngle = solve(648, SHEET.centerY, state.curl); }
+    if (kind === 'draw') { setWeight(W(WEIGHTS.draw)); state.aimAngle = solve(SHEET.house.x, SHEET.house.y, state.curl); }
+    if (kind === 'freeze') { setWeight(W(WEIGHTS.freeze)); const t = rivalBest || SHEET.house; state.aimAngle = solve(t.x - 38, t.y, state.curl); }
+    if (kind === 'takeout') { setWeight(W(WEIGHTS.takeout)); const t = rivalBest || SHEET.house; state.aimAngle = solve(t.x, t.y, state.curl * 0.3); }
     message({ guard: 'Guard called: park it in front of the house (protected early).',
       draw: 'Draw called: curl it onto the button — planner bends at faults.',
       freeze: 'Freeze called: stop touching their shot rock.',
@@ -418,6 +435,7 @@ document.querySelectorAll('#modeRow button').forEach((btn) => {
     btn.classList.add('active');
     selectedMode = btn.dataset.mode;
     $('scenarioBox').style.display = selectedMode === 'scenario' ? 'block' : 'none';
+    $('matchBox').style.display = selectedMode === 'match' ? 'block' : 'none';
   });
 });
 document.querySelector('#modeRow [data-mode="match"]').classList.add('active');
@@ -431,19 +449,31 @@ document.querySelectorAll('#endsRow button').forEach((btn) => {
 const skipSelect = $('skipSelect');
 RIVAL_SKIPS.forEach((s, i) => {
   const o = document.createElement('option');
-  o.value = i; o.textContent = `${s.name} — ${s.style}`;
+  o.value = i; o.textContent = s.name; o.title = s.style;
   skipSelect.appendChild(o);
 });
 skipSelect.value = save.skipIndex || 0;
 skipSelect.addEventListener('change', () => {
   save.skipIndex = +skipSelect.value; storeSave(save);
   state.skip = RIVAL_SKIPS[save.skipIndex]; refreshBoard();
+  message(`${state.skip.name} — ${state.skip.style}. ${state.skip.blurb}`);
 });
 const scenarioSelect = $('scenarioSelect');
 SCENARIOS.forEach((s) => {
   const o = document.createElement('option');
   o.value = s.id; o.textContent = `${s.id}. ${s.name}${save.scenariosCleared.includes(s.id) ? ' ✓' : ''}`;
   scenarioSelect.appendChild(o);
+});
+
+function setIce(id, announce = true) {
+  state.ice = iceById(id);
+  save.ice = state.ice.id; storeSave(save);
+  setWeight(iceWeight(WEIGHTS.draw, state.ice)); // draw weight follows the ice
+  refreshBoard(); updatePlanner();
+  if (announce) message(`${state.ice.name} ice ${state.ice.temp}. ${state.ice.blurb}`);
+}
+document.querySelectorAll('#iceRow button').forEach((btn) => {
+  btn.addEventListener('click', () => setIce(btn.dataset.ice));
 });
 
 $('startBtn').addEventListener('click', () => {
@@ -462,7 +492,7 @@ sweepBtn.addEventListener('mousedown', () => { state.sweepHeld = true; });
 addEventListener('mouseup', () => { state.sweepHeld = false; });
 $('plannerBtn').addEventListener('click', () => {
   state.plannerOn = !state.plannerOn;
-  $('plannerBtn').textContent = `Planner line: ${state.plannerOn ? 'ON' : 'OFF'}`;
+  $('plannerBtn').textContent = `Planner: ${state.plannerOn ? 'ON' : 'OFF'}`;
   $('plannerBtn').classList.toggle('active', state.plannerOn);
   updatePlanner();
 });
@@ -527,7 +557,8 @@ function presetShards(x, y, count, amber) {
   }
 }
 // Panel state differs per scene, exactly as it would mid-match.
-function presetPanel({ shotCall, weight, curl, startText, msg }) {
+function presetPanel({ shotCall, weight, curl, startText, msg, ice }) {
+  if (ice) { state.ice = iceById(ice); }
   document.querySelectorAll('#shotRow button').forEach((b) =>
     b.classList.toggle('active', b.dataset.shot === shotCall));
   state.weight = weight; $('weightRange').value = weight;
@@ -555,10 +586,10 @@ function setupShot(n) {
     state.stones.push(slider); state.delivering = slider; state.sweeping = true;
     state.phase = 'sliding';
     presetTrail(150, 448, 412, 429, 16);
-    state.banner = { title: 'END 3 · HAMMER YOURS · THE CRACKS HAVE LINKED',
-      sub: 'Three faults formed a web — crossing it kicks your draw sideways' };
-    presetPanel({ shotCall: 'draw', weight: 326, curl: 0.55, startText: '↻ RESTART',
-      msg: 'Mid-end: rival sits shot, your guard is up, and a fault web ×3 guards the draw line.' });
+    state.banner = { title: 'END 3 · HAMMER YOURS · THE ICE REMEMBERS',
+      sub: 'Win a take-out and your next stone must cross your own damage — web ×3' };
+    presetPanel({ shotCall: 'draw', weight: 326, curl: 0.55, startText: '↻ RESTART', ice: 'standard',
+      msg: 'Mid-end on standard ice: rival sits shot, and the damage from earlier take-outs guards the draw line.' });
   } else if (n === 2) { // ACT 2 close-up: impact cracks + links the web
     state.view = { scale: 1.72, cx: 792, cy: 400 };
     state.stones = [presetStone('you', 782, 388, 0.9), presetStone('rival', 818, 402, 0.3),
@@ -574,22 +605,23 @@ function setupShot(n) {
     state.delivering = slider; state.sweeping = true; state.phase = 'sliding';
     presetTrail(470, 478, 644, 451, 12);
     presetShards(800, 396, 22, true);
-    state.banner = { title: '💥 TAKE-OUT CRACKS THE ICE — AND LINKS THE WEB!',
-      sub: 'Fault web ×3: cross it and the kick doubles. Sweep a link shut to break it' };
-    presetPanel({ shotCall: 'takeout', weight: 512, curl: 0.15, startText: '↻ RESTART',
-      msg: 'Impact! The new fault linked the old damage into a web ×3. The next stone must cross it.' });
+    state.banner = { title: '💥 TAKE-OUT WON — NOW CROSS YOUR OWN DAMAGE',
+      sub: 'The fresh crack linked the web ×3 · sweep a link shut to break it' };
+    presetPanel({ shotCall: 'takeout', weight: 548, curl: 0.15, startText: '↻ RESTART', ice: 'warm',
+      msg: 'Impact on warm grippy ice! The new fault linked the old damage into a web ×3. The next stone crosses it.' });
   } else if (n === 3) { // ACT 3 systems: planner ghost splits at the web
     state.stones = [presetStone('rival', 818, 390, 0.5), presetStone('you', 884, 318, -0.3),
       presetStone('rival', 874, 454, 0.9), presetStone('you', 634, 246, 0.2),
       presetStone('rival', 620, 548, -0.6)];
     state.cracks = presetWeb(53);
     presetTrail(330, 486, 664, 464, 16);
-    state.weight = WEIGHTS.draw; state.curl = 0.3; state.aimAngle = 0;
-    state.planner = predictLine(state.stones, state.cracks, state.aimAngle, state.weight, state.curl, false);
-    state.banner = { title: 'GREY = CLEAN ICE · PURPLE = THE WEB KICKS ↯',
-      sub: `${CATALOGUE_TOTAL.toLocaleString()} verified shot lines · ${SCENARIO_COUNT} cracked-end problems · ${MEDAL_COUNT} medals · ${RIVAL_SKIPS.length} rival skips` };
-    presetPanel({ shotCall: 'draw', weight: 326, curl: 0.3, startText: '↻ RESTART',
-      msg: 'Planner runs real physics: grey is this draw on clean ice, purple is where the web shoves it.' });
+    state.ice = iceById('cold');
+    state.weight = iceWeight(WEIGHTS.draw, state.ice) + 17; state.curl = 0.35; state.aimAngle = 0;
+    state.planner = predictLine(state.stones, state.cracks, state.aimAngle, state.weight, state.curl, false, state.ice);
+    state.banner = { title: 'GREY = CLEAN ICE · PURPLE = YOUR DAMAGE KICKS ↯',
+      sub: `${CATALOGUE_TOTAL.toLocaleString()} verified lines · ${SCENARIO_COUNT} problems · ${MEDAL_COUNT} medals · ${RIVAL_SKIPS.length} skips · ❄ COLD FAST ICE −6°C` };
+    presetPanel({ shotCall: 'draw', weight: state.weight, curl: 0.35, startText: '↻ RESTART', ice: 'cold',
+      msg: 'Cold fast ice, planner on real physics: grey is this draw on clean ice, purple is where your web shoves it.' });
   } else if (n === 4) { // ACT 4 victory card over the cracked sheet
     state.end = 4; state.score = { you: 7, rival: 5 }; state.thrown = { you: 8, rival: 8 };
     state.stones = [presetStone('you', 816, 392, 0.7), presetStone('you', 782, 440, -0.2),
@@ -602,17 +634,18 @@ function setupShot(n) {
     state.resultCard = {
       kicker: '🏆 CHAMPION OF THE CRACKED HOUSE',
       title: 'YOU WIN 7 — 5',
-      sub: `4 ends vs ${state.skip.name} · hammer yours at the last stone`,
+      sub: `4 ends vs ${state.skip.name} · standard ice −3.5°C`,
       rows: [
         ['Ice faults made', `${state.cracks.length}`],
         ['Biggest fault web', '⛓ ×3'],
+        ['Ice conditions won', `${Math.max(save.winsByIce.length, 2)}/${ICE_COUNT}`],
         ['Problems cleared', `${Math.max(save.scenariosCleared.length, 8)}/${SCENARIO_COUNT}`],
         ['Medals earned', `${medalsShown}/${MEDAL_COUNT}`],
       ],
       medalFrac: medalsShown / MEDAL_COUNT,
     };
-    presetPanel({ shotCall: 'draw', weight: 326, curl: 0.55, startText: '▶ REMATCH',
-      msg: 'Final: you win 7–5. A fault web ×3 on the sheet — and you curled around every link.' });
+    presetPanel({ shotCall: 'draw', weight: 326, curl: 0.55, startText: '▶ REMATCH', ice: 'standard',
+      msg: 'Final: you win 7–5. The ice remembered every hit — and you curled around every link.' });
   }
   refreshBoard();
 }
@@ -626,6 +659,11 @@ if (shotMode) {
   state.cracks = presetWeb(11);
   presetTrail(430, 432, 724, 408, 16);
   state.end = 1; state.score = { you: 0, rival: 0 };
+  state.banner = { title: 'THE ICE REMEMBERS EVERY HIT',
+    sub: 'Aim → weight + curl → Enter to deliver · hold Space to sweep · pick your ice, then START' };
+  document.querySelectorAll('#endsRow button').forEach((b) =>
+    b.classList.toggle('active', +b.dataset.ends === state.totalEnds));
+  $('weightRange').value = state.weight;
   refreshBoard();
 }
 requestAnimationFrame(frame);
@@ -635,8 +673,8 @@ window.__crackedHouse = {
     return { mode: state.mode, phase: state.phase, end: state.end, score: { ...state.score },
       hammer: state.hammer, turnTeam: state.turnTeam, stones: state.stones.length,
       cracks: state.cracks.length, maxChain: chainSummary(state.cracks).maxChain,
-      thrown: { ...state.thrown },
+      thrown: { ...state.thrown }, ice: state.ice.id,
       delivering: !!state.delivering, message: $('message').textContent };
   },
-  counts: { catalogue: CATALOGUE_TOTAL, scenarios: SCENARIO_COUNT, medals: MEDAL_COUNT, skips: RIVAL_SKIPS.length },
+  counts: { catalogue: CATALOGUE_TOTAL, scenarios: SCENARIO_COUNT, medals: MEDAL_COUNT, skips: RIVAL_SKIPS.length, ices: ICE_COUNT },
 };

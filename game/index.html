@@ -3,45 +3,53 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CRACKED HOUSE — every take-out cracks the ice, and linked cracks form a web that kicks the next stone sideways</title>
+<title>CRACKED HOUSE — the ice remembers every hit: win a take-out and your next stone must cross your own damage · 186,624 verified shot lines · 24 cracked-end problems · 23 medals · 6 rival skips</title>
 <style>
   * { box-sizing: border-box; margin: 0; }
   body { background: #0a2239; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #eaf4fb; overflow: hidden; }
   #stage { position: relative; width: 1280px; height: 720px; margin: 0 auto; transform-origin: top center; }
   canvas { position: absolute; inset: 0; }
   #scoreboard { position: absolute; top: 0; left: 0; right: 0; height: 72px; display: flex; align-items: center;
-    gap: 10px; padding: 0 14px; background: linear-gradient(#123a5c, #0e2c47); border-bottom: 4px solid #d92632; }
-  #scoreboard .title { font-size: 25px; font-weight: 900; letter-spacing: 1px; white-space: nowrap; }
+    gap: 7px; padding: 0 12px; background: linear-gradient(#123a5c, #0e2c47); border-bottom: 4px solid #d92632; }
+  #scoreboard .title { font-size: 23px; font-weight: 900; letter-spacing: 0.5px; white-space: nowrap; }
   #scoreboard .title span { color: #ffe08a; }
   .board-cell { background: rgba(255,255,255,.1); border: 2px solid rgba(255,255,255,.25); border-radius: 10px;
-    padding: 4px 10px; font-size: 18px; font-weight: 800; white-space: nowrap; text-align: center; }
-  .board-cell.web { border-color: #ff8c00; color: #ffd9a0; }
-  .board-cell small { display: block; font-size: 11px; letter-spacing: 2px; color: #9fd0ee; }
+    padding: 3px 8px; font-size: 16.5px; font-weight: 800; white-space: nowrap; text-align: center; }
+  .board-cell.web { border-color: #38bdf8; color: #bae6fd; }
+  .board-cell.ice { border-color: #7dd3fc; color: #e0f2fe; }
+  .board-cell small { display: block; font-size: 10.5px; letter-spacing: 1.6px; color: #9fd0ee; }
   .you-dot { color: #ff5b66; } .rival-dot { color: #ffd23e; }
-  #panel { position: absolute; top: 84px; right: 10px; width: 214px; bottom: 12px; background: rgba(10,38,63,.94);
-    border: 2px solid #2b6cb0; border-radius: 16px; padding: 10px 11px; overflow-y: auto; }
+  /* Panel is sized to fit 720px exactly: no scrollbar, nothing cut off. */
+  #panel { position: absolute; top: 78px; right: 10px; width: 234px; bottom: 6px; background: rgba(10,38,63,.95);
+    border: 2px solid #2b6cb0; border-radius: 16px; padding: 8px 11px; overflow: hidden; }
   #panel h2 { display: none; }
-  #panel .hook { color: #ffe08a; font-size: 13px; font-weight: 700; line-height: 1.25; margin-bottom: 6px; }
-  .row { display: flex; gap: 5px; flex-wrap: wrap; margin: 4px 0; }
-  button { background: #1c4d78; color: #fff; border: 2px solid #3d84c6; border-radius: 10px; padding: 6px 4px;
-    font-size: 13.5px; font-weight: 800; cursor: pointer; flex: 1; }
+  #panel .hook { color: #ffe08a; font-size: 13.3px; letter-spacing: -0.2px; font-weight: 800; line-height: 1.26; margin-bottom: 4px; }
+  #panel .hook b { color: #ffffff; }
+  .row { display: flex; gap: 5px; flex-wrap: nowrap; margin: 2px 0; }
+  button { background: #1c4d78; color: #fff; border: 2px solid #3d84c6; border-radius: 10px; padding: 5px 3px;
+    font-size: 13px; font-weight: 800; cursor: pointer; flex: 1; white-space: nowrap; }
   button:hover { background: #26679e; } button.active { background: #d92632; border-color: #ff8a92; }
   button:disabled { opacity: .45; cursor: default; }
-  #deliverBtn { background: #d92632; border-color: #ff8a92; font-size: 16px; padding: 10px 2px; }
-  #sweepBtn { background: #b7791f; border-color: #ffd23e; font-size: 13.5px; padding: 10px 2px; }
-  label { font-size: 11.5px; font-weight: 800; letter-spacing: 1px; color: #9fd0ee; display: block; margin-top: 5px; }
-  input[type=range] { width: 100%; height: 17px; accent-color: #d92632; }
-  select { width: 100%; padding: 7px 4px; border-radius: 8px; font-size: 13px; font-weight: 700; margin-top: 4px; }
+  #deliverBtn { background: #d92632; border-color: #ff8a92; font-size: 14.5px; padding: 8px 2px; }
+  #sweepBtn { background: #b7791f; border-color: #ffd23e; font-size: 12.5px; padding: 8px 2px; }
+  label { font-size: 10.8px; font-weight: 800; letter-spacing: 0.8px; color: #9fd0ee; display: block; margin-top: 3px; }
+  input[type=range] { width: 100%; height: 14px; accent-color: #d92632; display: block; }
+  select { width: 100%; padding: 5px 4px; border-radius: 8px; font-size: 13.5px; font-weight: 700; margin-top: 2px; }
   #message { background: rgba(255,224,138,.14); border-left: 5px solid #ffe08a; border-radius: 8px;
-    padding: 7px 9px; font-size: 13.5px; font-weight: 700; line-height: 1.35; margin: 8px 0; min-height: 42px; }
-  .counts { font-size: 12px; line-height: 1.45; color: #cfe8f7; }
+    padding: 5px 8px; font-size: 12.2px; font-weight: 700; line-height: 1.3; margin: 6px 0 5px; min-height: 43px; }
+  .counts { font-size: 11.4px; line-height: 1.36; color: #cfe8f7; }
   .counts b { color: #ffe08a; }
-  .controls { font-size: 11.5px; line-height: 1.5; color: #a9cde4; margin-top: 7px; }
-  kbd { background: #123a5c; border: 1px solid #3d84c6; border-bottom-width: 3px; border-radius: 5px; padding: 0 5px; font-family: inherit; }
-  #stonesLeft { font-size: 17px; letter-spacing: 2px; }
-  #modeRow button { font-size: 11.5px; padding: 6px 1px; }
-  #shotRow button { font-size: 11px; padding: 6px 0; letter-spacing: -0.2px; }
-  #endsRow button { font-size: 13px; padding: 5px 2px; }
+  .controls { font-size: 11px; line-height: 1.4; color: #a9cde4; margin-top: 5px; }
+  kbd { background: #123a5c; border: 1px solid #3d84c6; border-bottom-width: 3px; border-radius: 5px; padding: 0 4px; font-family: inherit; }
+  #stonesLeft { font-size: 15px; letter-spacing: 1.5px; }
+  #modeRow button { font-size: 12px; padding: 6px 1px; }
+  #shotRow button { font-size: 10.8px; padding: 5px 0; letter-spacing: -0.2px; }
+  #endsRow button { font-size: 12.5px; padding: 4px 2px; }
+  #iceRow { margin-top: 2px; }
+  #iceRow button { font-size: 11.3px; padding: 6px 0; line-height: 1.2; }
+  #iceRow button.active { background: #0369a1; border-color: #7dd3fc; }
+  #iceRow button small { display: block; font-size: 10px; font-weight: 700; color: #bae6fd; }
+  #iceRow button:disabled { opacity: .75; }
 </style>
 </head>
 <body>
@@ -52,27 +60,36 @@
     <div class="board-cell"><small>END</small><span id="boardEnd">–</span></div>
     <div class="board-cell"><small>HAMMER 🔨</small><span id="boardHammer">YOU</span></div>
     <div class="board-cell"><small>SCORE</small><span class="you-dot">●</span> YOU <span id="boardYou">0</span> — <span id="boardRival">0</span> <span id="boardRivalName">RIVAL</span> <span class="rival-dot">●</span></div>
+    <div class="board-cell ice"><small>ICE ❄</small><span id="boardIce">−3.5°C STANDARD</span></div>
     <div class="board-cell"><small>ICE FAULTS ⚠</small><span id="boardFaults">0</span></div>
     <div class="board-cell web"><small>FAULT WEB ⛓</small><span id="boardWeb">—</span></div>
     <div class="board-cell"><small>STONES</small><span id="stonesLeft">●●●●●●●●</span></div>
   </div>
   <div id="panel">
-    <h2 id="panelTitle">Every take-out cracks the ice. Linked cracks form a web.</h2>
-    <p class="hook">Every take-out cracks the ice. Linked cracks form a web that kicks back.</p>
+    <h2 id="panelTitle">The ice remembers every hit. Win a take-out, and your next stone must cross your own damage.</h2>
+    <p class="hook">THE ICE REMEMBERS EVERY HIT.<br><b>Win a take-out, cross your damage next.</b></p>
     <div class="row" id="modeRow">
-      <button data-mode="match">🏆 Match</button>
-      <button data-mode="scenario">🧩 Problems</button>
-      <button data-mode="practice">🎯 Practice</button>
+      <button data-mode="match">Match</button>
+      <button data-mode="scenario">Problems</button>
+      <button data-mode="practice">Practice</button>
     </div>
-    <select id="skipSelect"></select>
-    <div class="row" id="endsRow">
-      <button data-ends="2" title="2 ends">2 ends</button><button data-ends="4" class="active" title="4 ends">4 ends</button><button data-ends="8" title="8 ends">8 ends</button>
+    <div id="matchBox">
+      <select id="skipSelect" aria-label="Rival skip"></select>
+      <div class="row" id="endsRow">
+        <button data-ends="2" title="2 ends">2 ends</button><button data-ends="4" class="active" title="4 ends">4 ends</button><button data-ends="8" title="8 ends">8 ends</button>
+      </div>
     </div>
     <div id="scenarioBox" style="display:none">
       <label>CRACKED-END PROBLEM (24)</label>
       <select id="scenarioSelect"></select>
     </div>
-    <button id="startBtn" style="width:100%;font-size:17px;padding:7px;background:#1e7a46;border-color:#4ade80">▶ START</button>
+    <label>ICE — FAST / STANDARD / GRIPPY</label>
+    <div class="row" id="iceRow">
+      <button data-ice="cold">❄ Cold −6°</button>
+      <button data-ice="standard">Std −3.5°</button>
+      <button data-ice="warm">Warm −1.5°</button>
+    </div>
+    <button id="startBtn" style="width:100%;font-size:16px;padding:5px;background:#1e7a46;border-color:#4ade80">▶ START</button>
     <div class="row" id="shotRow">
       <button data-shot="guard">Guard</button><button data-shot="draw" class="active">Draw</button>
       <button data-shot="freeze">Freeze</button><button data-shot="takeout">Take-out</button>
@@ -82,19 +99,18 @@
     <label>CURL <span id="curlLabel"></span></label>
     <input type="range" id="curlRange" min="-100" max="100" value="55">
     <div class="row">
-      <button id="plannerBtn" class="active">Planner line: ON</button>
+      <button id="plannerBtn" class="active">Planner: ON</button>
       <button id="soundBtn">Sound: ON</button>
     </div>
     <div class="row">
       <button id="deliverBtn" style="flex:1.35">DELIVER ⏎</button>
-      <button id="sweepBtn" style="flex:1">🧹 SWEEP hold</button>
+      <button id="sweepBtn" style="flex:1">SWEEP hold</button>
     </div>
-    <div id="message">Aim with the mouse, set weight + curl, deliver. Hard hits crack the ice; linked cracks form a web.</div>
+    <div id="message">Aim with the mouse, set weight + curl, deliver. Hard hits crack the ice — and it remembers.</div>
     <div class="counts" id="counts"></div>
     <div class="controls">
-      <b>How to play (30s):</b> mouse aims · <kbd>W</kbd>/<kbd>S</kbd> weight · <kbd>A</kbd>/<kbd>D</kbd> curl ·
-      <kbd>Enter</kbd> deliver · hold <kbd>Space</kbd> to sweep (breaks webs) · <kbd>P</kbd> planner ·
-      <kbd>M</kbd> mute · <kbd>R</kbd> restart. Closest to the button scores; hammer = last stone.
+      <b>30s:</b> mouse aim · <kbd>W</kbd>/<kbd>S</kbd> weight · <kbd>A</kbd>/<kbd>D</kbd> curl ·
+      <kbd>Enter</kbd> deliver · hold <kbd>Space</kbd> sweep · <kbd>P</kbd>/<kbd>M</kbd> planner/mute.
     </div>
   </div>
 </div>

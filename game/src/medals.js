@@ -1,4 +1,4 @@
-// Medals & feats: 20 tracked honours, most of them about living with
+// Medals & feats: 23 tracked honours, most of them about living with
 // the damage you make. Checked after every stone and every end.
 export const MEDALS = [
   { id: 'first-crack', name: 'First Fault', how: 'Crack the ice with a take-out' },
@@ -21,6 +21,9 @@ export const MEDALS = [
   { id: 'comeback', name: 'Comeback', how: 'Win after trailing by 3+' },
   { id: 'chain-link', name: 'Link the Web', how: 'Crack the ice so faults link into a web' },
   { id: 'break-web', name: 'Break the Web', how: 'Sweep a linked fault shut until the web snaps' },
+  { id: 'cold-reader', name: 'Cold-Ice Reader', how: 'Win a match on cold fast ice (−6°C)' },
+  { id: 'warm-reader', name: 'Warm-Ice Reader', how: 'Win a match on warm grippy ice (−1.5°C)' },
+  { id: 'three-ices', name: 'Three Ices, One Sheet', how: 'Win matches on all 3 ice conditions' },
 ];
-export const MEDAL_COUNT = MEDALS.length; // 20
+export const MEDAL_COUNT = MEDALS.length; // 23
 export function medalById(id) { return MEDALS.find((m) => m.id === id); }

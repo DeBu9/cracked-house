@@ -1,7 +1,7 @@
 // localStorage save: medals, cleared problems, best results, settings.
 const KEY = 'cracked-house-save-v1';
 const DEFAULTS = { medals: [], scenariosCleared: [], wins: 0, matches: 0,
-  bestMargin: 0, muted: false, skipIndex: 0, ends: 4 };
+  bestMargin: 0, muted: false, skipIndex: 0, ends: 4, ice: 'standard', winsByIce: [] };
 export function loadSave() {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; }
   catch { return { ...DEFAULTS }; }

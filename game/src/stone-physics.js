@@ -3,6 +3,7 @@
 // catalogue verifier all run the exact physics the player feels.
 import { makeCrackFault, deflectStoneAtFault, CRACK_IMPACT_SPEED } from './crack-faults.js';
 import { linkFaultChains } from './cracks-link-into-a-web.js';
+import { iceById } from './ice-remembers.js';
 
 export const SHEET = {
   left: 26, right: 992, top: 92, bottom: 700, centerY: 396,
@@ -13,6 +14,13 @@ export const SHEET = {
 export const FRICTION = 74;      // px/s^2 of ice drag
 export const CURL_ACCEL = 13;    // lateral px/s^2 at full turn, slow stone
 export const WEIGHTS = { guard: 284, draw: 326, freeze: 334, takeout: 512 };
+// Shot-call weight for a given ice: stopping distance ~ v^2 / friction,
+// so the release speed that reaches the same spot scales with the
+// square root of the ice's friction multiplier.
+export function iceWeight(baseWeight, ice) {
+  const cond = typeof ice === 'string' ? iceById(ice) : ice;
+  return Math.round(baseWeight * Math.sqrt(cond ? cond.frictionMult : 1));
+}
 
 let nextStoneId = 1;
 export function createStone(team, x, y) {
@@ -33,7 +41,8 @@ export function releaseStone(stone, aimAngle, weight, turn) {
   stone.deflectedByFault = 0; stone.kickedByFaultIds = [];
 }
 
-// One fixed step. opts: { sweeping, onCrack(crack), onHit(speed), seedBase }
+// One fixed step. opts: { sweeping, seedBase, ice } — ice is a condition
+// from ice-remembers.js (or its id); it scales friction and curl.
 // Sweeping cuts friction and straightens curl, so the line visibly bends
 // longer and straighter; it also polishes faults under the brush.
 export function stepPhysics(stones, cracks, dt, opts = {}) {
@@ -44,9 +53,12 @@ export function stepPhysics(stones, cracks, dt, opts = {}) {
     const speed = stoneSpeed(s);
     if (speed <= 0) { s.moving = false; continue; }
     const swept = opts.sweeping && s.delivered;
-    const friction = FRICTION * (swept ? 0.86 : 1);
-    // Curl grows as the stone slows: late break, like real ice.
-    const curl = s.turn * CURL_ACCEL * Math.max(0, 1 - speed / 620) * (swept ? 0.32 : 1);
+    const ice = typeof opts.ice === 'string' ? iceById(opts.ice) : opts.ice;
+    const friction = FRICTION * (ice ? ice.frictionMult : 1) * (swept ? 0.86 : 1);
+    // Curl grows as the stone slows: late break, like real ice. Warm
+    // grippy ice bends far more than cold fast ice.
+    const curl = s.turn * CURL_ACCEL * (ice ? ice.curlMult : 1) *
+      Math.max(0, 1 - speed / 620) * (swept ? 0.32 : 1);
     const px = -s.vy / speed, py = s.vx / speed; // left of travel
     s.vx += px * curl * dt; s.vy += py * curl * dt;
     const newSpeed = Math.max(0, stoneSpeed(s) - friction * dt);
@@ -107,20 +119,21 @@ export function removeOutOfPlay(stones) {
 
 // Simulate a whole delivery on cloned stones/cracks. sweepPlan is a
 // function(t, stone) -> sweeping bool. Returns rest state + path points.
-export function simulateShot(stones, cracks, aimAngle, weight, turn, sweepPlan, team = 'you') {
+export function simulateShot(stones, cracks, aimAngle, weight, turn, sweepPlan, team = 'you', ice = null, opts = {}) {
   const simStones = stones.map(cloneStone);
   const simCracks = cracks.map((c) => ({ ...c, branches: c.branches }));
   linkFaultChains(simCracks); // planner/AI must feel the web, not lone faults
   const delivered = createStone(team, SHEET.hackX, SHEET.centerY);
   simStones.push(delivered);
   releaseStone(delivered, aimAngle, weight, turn);
-  const path = [{ x: delivered.x, y: delivered.y }];
+  const recordPath = opts.recordPath !== false;
+  const path = recordPath ? [{ x: delivered.x, y: delivered.y }] : [];
   const dt = 1 / 120;
   let t = 0, hits = 0, newCracks = 0, deflections = 0, chainEvents = 0;
   const deflectPoints = [];
   while (!stonesAtRest(simStones) && t < 14) {
     const sweeping = sweepPlan ? !!sweepPlan(t, delivered) : false;
-    const events = stepPhysics(simStones, simCracks, dt, { sweeping, seedBase: 991 });
+    const events = stepPhysics(simStones, simCracks, dt, { sweeping, seedBase: 991, ice });
     for (const e of events) {
       if (e.type === 'hit') hits++;
       if (e.type === 'crack') newCracks++;
@@ -131,9 +144,9 @@ export function simulateShot(stones, cracks, aimAngle, weight, turn, sweepPlan, 
       }
     }
     t += dt;
-    if (Math.round(t / dt) % 6 === 0) path.push({ x: delivered.x, y: delivered.y });
+    if (recordPath && Math.round(t / dt) % 6 === 0) path.push({ x: delivered.x, y: delivered.y });
   }
-  path.push({ x: delivered.x, y: delivered.y });
+  if (recordPath) path.push({ x: delivered.x, y: delivered.y });
   const web = linkFaultChains(simCracks);
   return { stones: removeOutOfPlay(simStones), cracks: simCracks, delivered,
     path, hits, newCracks, deflections, deflectPoints, chainEvents,

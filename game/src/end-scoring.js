@@ -32,9 +32,12 @@ export function inFreeGuardZone(s) {
   return s.x > SHEET.hogX && s.x < SHEET.teeX && !stoneInHouse(s) &&
     Math.abs(s.y - SHEET.centerY) < SHEET.house.r;
 }
-export function shotName(weight) {
-  if (weight < 300) return 'Guard';
-  if (weight < 345) return 'Draw';
-  if (weight < 430) return 'Hit & roll';
+export function shotName(weight, ice) {
+  // Name by standard-ice equivalent weight, so a cold-ice draw (295)
+  // still reads "Draw", not "Guard".
+  const w = weight / Math.sqrt(ice ? ice.frictionMult : 1);
+  if (w < 300) return 'Guard';
+  if (w < 345) return 'Draw';
+  if (w < 430) return 'Hit & roll';
   return 'Take-out';
 }
